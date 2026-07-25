@@ -44,6 +44,13 @@ app.use(
   },
 );
 
-app.listen(ENV.PORT, () =>
+import http from "http";
+import { initSocket } from "./socket";
+
+const server = http.createServer(app);
+
+initSocket(server);
+
+server.listen(ENV.PORT, () =>
   console.log(`Server is up and running on PORT: ${ENV.PORT}`),
 );

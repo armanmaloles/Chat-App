@@ -70,12 +70,11 @@ const MessageInput = ({ value, onChange, onSend, onFileSelect, pendingAttachment
               ))}
             </div>
           )}
-          <input
-            type="text"
+          <textarea
             value={value}
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter") {
+              if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
                 onSend();
               }
@@ -83,7 +82,8 @@ const MessageInput = ({ value, onChange, onSend, onFileSelect, pendingAttachment
             placeholder="Type a message..."
             className="message-input__field"
             disabled={disabled}
-            style={{ order: 1, width: "100%", border: "none", background: "transparent", outline: "none", padding: 0, color: "#e2e8f0" }}
+            rows={1}
+            style={{ order: 1, width: "100%", minHeight: 40, outline: "none", color: "#e2e8f0", resize: "vertical", overflowY: "auto" }}
           />
         </div>
         <button

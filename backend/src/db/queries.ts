@@ -108,12 +108,6 @@ export const getConversationById = async (
           user: true,
         },
       },
-
-      messages: {
-        with: {
-          sender: true,
-        },
-      },
     },
   });
 };

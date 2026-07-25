@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { requireAuth } from "@clerk/express";
 import { getUserById } from "../db/queries";
+import { getIo } from "../socket";
 
 type ClerkRequest = Request & {
   auth?: {
@@ -60,6 +61,23 @@ export const setTypingStatusHandler = async (req: Request, res: Response) => {
       });
     } else {
       typingStatuses.delete(key);
+    }
+
+    // Broadcast updated typing list for the conversation
+    try {
+      cleanupTypingStatuses();
+      const typingUsers = Array.from(typingStatuses.values())
+        .filter((status) => status.conversationId === conversationId)
+        .map((status) => ({ userId: status.userId, userName: status.userName }));
+
+      try {
+        const io = getIo();
+        io.to(conversationId).emit("typing.updated", typingUsers);
+      } catch (e) {
+        // socket not initialized
+      }
+    } catch (e) {
+      console.error("Failed to broadcast typing status", e);
     }
 
     return res.status(200).json({ ok: true });

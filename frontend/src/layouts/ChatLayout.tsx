@@ -10,7 +10,7 @@ import { useNavigate } from "react-router-dom";
 import NotificationsModal from "../components/NotificationsModal";
 import {
   getUserConversations,
-  getConversationMessages,
+
   heartbeatUser,
   clearHeartbeatUser,
   getUser as getUserApi,
@@ -114,20 +114,12 @@ function NotificationBell() {
 
             const lastReadDate = getLastReadDate(conversationId);
             const latestMessageDate = new Date(latestMessage.createdAt);
-            if (latestMessageDate <= lastReadDate) return null;
-
-            const messageResponse = await getConversationMessages(
-              conversationId,
-              token,
-            );
-            const unreadCount = (messageResponse.data as ConversationMessage[]).filter(
-              (message) =>
-                message.createdAt &&
-                new Date(message.createdAt) > lastReadDate &&
-                message.sender?.id !== user.id,
-            ).length;
-
-            if (unreadCount === 0) return null;
+            if (
+              latestMessageDate <= lastReadDate ||
+              latestMessage.sender?.id === user.id
+            ) {
+              return null;
+            }
 
             const isGroup = Boolean(item.conversation?.isGroup);
             let otherMemberId: string | undefined;
@@ -148,7 +140,7 @@ function NotificationBell() {
             return {
               conversationId,
               conversationName: getConversationTitle(item.conversation),
-              unreadCount,
+              unreadCount: 1,
               latestAt: latestMessage.createdAt,
               isGroup,
               otherMemberId,

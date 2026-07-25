@@ -20,8 +20,7 @@
 }
 
 .message-thread--own .message-bubble__meta-column {
-  align-items: flex-end;
-  gap: 6px;
+  align-items: flex-start;
 }
 
 .message-thread--own .message-bubble__header {
@@ -30,9 +29,9 @@
 }
 
 .message-thread--own .message-bubble__author {
-  justify-content: flex-end;
-  text-align: right;
-  margin-left: auto;
+  justify-content: flex-start;
+  text-align: left;
+  margin-left: 0;
 }
 
 .message-bubble__author--meta {
@@ -44,16 +43,17 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
+  margin-left: 0;
 }
 
 .message-thread--own .message-bubble__time {
-  margin-left: auto;
+  margin-left: 0;
   display: block;
-  text-align: right;
+  text-align: left;
 }
 
 .message-thread--system {
+  display: flex;
   justify-content: center;
   align-items: center;
   width: 100%;
@@ -64,20 +64,14 @@
   width: 100%;
 }
 
-.message-thread--system {
-  display: none;
-}
-
 .message-bubble__meta-column {
   display: flex;
   flex-direction: column;
-  gap: 6px;
   min-width: 0;
 }
 
 .message-bubble__header {
   display: flex;
-  gap: 8px;
   min-height: 1.2rem;
 }
 
@@ -91,6 +85,54 @@
 .message-bubble--own {
   margin-left: auto;
   background: #2563eb;
+}
+
+.message-bubble--file {
+  background: #1f2937;
+}
+
+.message-bubble--own.message-bubble--file {
+  background: #1f2937;
+}
+
+.message-bubble__attachment {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: #1f2937;
+  color: inherit;
+  text-decoration: none;
+  max-width: 100%;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.message-bubble__attachment strong {
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.message-bubble__attachment span {
+  font-size: 0.95rem;
+  color: #cbd5e1;
+}
+
+.message-bubble__attachment:hover {
+  background: #334155;
+  transform: translateY(-1px);
+}
+
+.message-bubble--own .message-bubble__attachment {
+  background: #1f2937;
+  border-color: rgba(148, 163, 184, 0.24);
+}
+
+.message-bubble--own .message-bubble__attachment:hover {
+  background: #334155;
 }
 
 .message-bubble--system {
@@ -133,10 +175,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.message-bubble__content {
-  line-height: 1.6;
 }
 
 .message-bubble__time {
@@ -187,9 +225,6 @@
 .message-input__bubble {
   min-width: 0;
   box-sizing: border-box;
-}
-
-.message-input__bubble {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -343,6 +378,13 @@
   background: #141414;
   color: #e2e8f0;
   width: 100%;
+  min-height: 40px;
+  max-height: 160px;
+  overflow-y: auto;
+  resize: vertical;
+  white-space: pre-wrap;
+  line-height: 1.4;
+  box-sizing: border-box;
 }
 
 .message-input__attachments {

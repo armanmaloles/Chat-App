@@ -12,6 +12,29 @@ import {
 import { upsertUser } from "../lib/api";
 import "../styles/landing.css";
 
+const featureList = [
+  {
+    icon: "⚡",
+    title: "Instant messaging",
+    description: "Send messages and files instantly with a modern chat experience.",
+  },
+  {
+    icon: "👥",
+    title: "Group conversations",
+    description: "Create group rooms for teams, events, or communities.",
+  },
+  {
+    icon: "📁",
+    title: "Smart attachments",
+    description: "Share images, documents, and videos without friction.",
+  },
+  {
+    icon: "🔐",
+    title: "Secure login",
+    description: "Guaranteed secure authentication powered by Clerk.",
+  },
+];
+
 function Landing() {
   const { isSignedIn, getToken } = useAuth();
   const { user } = useUser();
@@ -49,7 +72,11 @@ function Landing() {
   return (
     <div className="landing-container">
       <nav className="navbar">
-        <h2 className="logo">💬 Chat App</h2>
+        <div>
+          <p className="eyebrow">Chat App</p>
+          <h1 className="logo">Connect. Collaborate. Chat.</h1>
+        </div>
+
         <div className="navbar-actions">
           <SignedOut>
             <SignInButton mode="modal">
@@ -66,39 +93,58 @@ function Landing() {
       </nav>
 
       <section className="hero">
-        <div className="hero-content">
-          <h1>Welcome to Chat App</h1>
-          <p>Connect with friends, teams, and groups in one place.</p>
+        <div className="hero-copy">
+          <span className="hero-pill">Modern chat for teams and communities</span>
+          <h2>Fast, secure messaging that keeps your conversations moving.</h2>
+          <p>
+            Build rich group chats, share files, and keep every conversation organized
+            in one place. Experience smooth chat performance powered by modern web
+            technologies.
+          </p>
 
-          <SignedOut>
-            <SignUpButton mode="modal">
-              <button className="btn-hero">Get Started</button>
-            </SignUpButton>
-          </SignedOut>
+          <div className="hero-actions">
+            <SignedOut>
+              <SignUpButton mode="modal">
+                <button className="btn-hero">Start chatting</button>
+              </SignUpButton>
+            </SignedOut>
+            <SignedIn>
+              <button className="btn-hero" onClick={() => navigate("/app/conversations")}>Open your chats</button>
+            </SignedIn>
+          </div>
+        </div>
 
-          <SignedIn>
-            <button className="btn-hero" onClick={() => navigate("/app/conversations")}>Go to Conversations</button>
-          </SignedIn>
+        <div className="hero-visual">
+          <div className="hero-card">
+            <div className="hero-card__header">
+              <span>Live Group Chat</span>
+              <span className="status-pill">Active</span>
+            </div>
+            <div className="hero-card__message">Hey team — the new design is ready for review.</div>
+            <div className="hero-card__info">Shared by Jess • 2 min ago</div>
+          </div>
         </div>
       </section>
 
       <section className="features">
-        <div className="feature-card">
-          <h3>🗂️ Conversations</h3>
-          <p>View your message threads and join conversations instantly.</p>
+        <div className="section-heading">
+          <p className="eyebrow">Built for better chats</p>
+          <h3>Everything you need to stay connected.</h3>
         </div>
-        <div className="feature-card">
-          <h3>👥 Group Chat</h3>
-          <p>Create rooms for teams, friends, and communities.</p>
-        </div>
-        <div className="feature-card">
-          <h3>🔒 Secure</h3>
-          <p>Protected login flow with Clerk authentication.</p>
+
+        <div className="feature-grid">
+          {featureList.map((feature) => (
+            <article className="feature-card" key={feature.title}>
+              <div className="feature-icon">{feature.icon}</div>
+              <h4>{feature.title}</h4>
+              <p>{feature.description}</p>
+            </article>
+          ))}
         </div>
       </section>
 
       <footer className="footer">
-        © {new Date().getFullYear()} Chat App. All rights reserved.
+        <p>© {new Date().getFullYear()} Chat App</p>
       </footer>
     </div>
   );

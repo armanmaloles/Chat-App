@@ -410,12 +410,7 @@ const ChatRoom = () => {
             {isGroup && (
               <section className="chat-room__settings-section">
                 <div className="chat-room__section-row">
-                  <div>
                     <div className="chat-room__section-title">Add members</div>
-                    <p className="chat-room__section-description">
-                      Invite more people into the conversation.
-                    </p>
-                  </div>
                 </div>
 
                 {usersLoading ? (

@@ -5,6 +5,7 @@ import {
   getMessageById,
   sendMessage,
 } from "../db/queries";
+import { getIo } from "../socket";
 
 type ClerkRequest = Request & {
   auth?: {
@@ -99,6 +100,22 @@ export const createMessageHandler = async (req: Request, res: Response) => {
       senderId: body.senderId,
       content: storedContent,
     });
+
+    // Emit real-time update to conversation room
+    try {
+      if (message && message.id) {
+        const fullMessage = await getMessageById(message.id);
+        try {
+          const io = getIo();
+          const room = fullMessage?.conversation?.id || conversationId;
+          io.to(room).emit("message.created", fullMessage || message);
+        } catch (e) {
+          // Socket not initialized yet - ignore
+        }
+      }
+    } catch (e) {
+      console.error("Failed to emit message.created", e);
+    }
 
     return res.status(201).json(message);
   } catch (error) {

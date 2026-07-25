@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth, useUser } from "@clerk/clerk-react";
 import {
-  getConversation,
   getConversationMessages,
   sendMessage,
   deleteMessage,
   setTypingStatus,
   getTypingStatus,
 } from "../lib/api";
+import { io, type Socket } from "socket.io-client";
 import MessageBubble from "./MessageBubble";
 import MessageInput from "./MessageInput";
 
@@ -28,7 +28,6 @@ type BackendMessage = {
     id?: string;
     name?: string | null;
     imageUrl?: string | null;
-    email?: string | null;
   };
 };
 
@@ -41,7 +40,6 @@ type ChatMessage = {
   attachments?: MessageAttachment[];
   createdAt?: string;
   deleted?: boolean;
-  deletedById?: string;
   deletedByName?: string;
   isSystemMessage?: boolean;
 };
@@ -54,7 +52,6 @@ const parseMessagePayload = (content: string) => {
         text: "",
         attachments: undefined as MessageAttachment[] | undefined,
         deleted: false,
-        deletedById: undefined,
         deletedByName: undefined,
       };
     }
@@ -67,7 +64,6 @@ const parseMessagePayload = (content: string) => {
             text: "",
             attachments: undefined as MessageAttachment[] | undefined,
             deleted: true,
-            deletedById: typeof parsed.deletedById === "string" ? parsed.deletedById : undefined,
             deletedByName: typeof parsed.deletedByName === "string" ? parsed.deletedByName : undefined,
           };
         }
@@ -97,7 +93,6 @@ const parseMessagePayload = (content: string) => {
           text: typeof parsed.text === "string" ? parsed.text : "",
           attachments,
           deleted: false,
-          deletedById: undefined,
           deletedByName: undefined,
         };
       }
@@ -109,7 +104,6 @@ const parseMessagePayload = (content: string) => {
       text: content,
       attachments: undefined as MessageAttachment[] | undefined,
       deleted: false,
-      deletedById: undefined,
       deletedByName: undefined,
     };
   };
@@ -125,18 +119,29 @@ const isSystemMessageContent = (content: string): boolean => {
   return /(.+\s)?(joined|left)\s(the\s)?group/.test(content);
 };
 
-const ChatWindow = ({ conversationId }: { conversationId?: string }) => {
+type SocketMessage = BackendMessage & {
+  conversation?: { id?: string };
+  conversationId?: string;
+};
+
+const ChatWindow = ({
+  conversationId,
+  isGroupConversation = false,
+}: {
+  conversationId?: string;
+  isGroupConversation?: boolean;
+}) => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [pendingAttachmentsByConversation, setPendingAttachmentsByConversation] = useState<Record<string, MessageAttachment[]>>({});
   const [isSending, setIsSending] = useState(false);
   const [isConversationLoaded, setIsConversationLoaded] = useState(false);
-  const [isGroupConversation, setIsGroupConversation] = useState(false);
   const [typingUsers, setTypingUsers] = useState<Array<{ userId: string; userName: string }>>([]);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const typingDebounceRef = useRef<number | null>(null);
   const { getToken } = useAuth();
   const { user } = useUser();
+  const socketRef = useRef<Socket | null>(null);
 
   const markConversationRead = (conversationId?: string) => {
     if (!conversationId) return;
@@ -201,16 +206,10 @@ const ChatWindow = ({ conversationId }: { conversationId?: string }) => {
 
       try {
         const token = await getToken();
-        const [conversationResponse, messagesResponse, typingResponse] = await Promise.all([
-          getConversation(conversationId, token),
+        const [messagesResponse, typingResponse] = await Promise.all([
           getConversationMessages(conversationId, token),
           getTypingStatus(conversationId, token),
         ]);
-
-        const conversation = conversationResponse.data as {
-          isGroup?: boolean;
-        };
-        setIsGroupConversation(Boolean(conversation.isGroup));
 
         setMessages(
           messagesResponse.data
@@ -228,7 +227,6 @@ const ChatWindow = ({ conversationId }: { conversationId?: string }) => {
                 attachments: parsedContent.attachments,
                 createdAt: message.createdAt,
                 deleted: parsedContent.deleted,
-                deletedById: parsedContent.deletedById,
                 deletedByName: parsedContent.deletedByName,
                 isSystemMessage: isSystemMessageContent(parsedContent.text),
               };
@@ -249,7 +247,11 @@ const ChatWindow = ({ conversationId }: { conversationId?: string }) => {
     };
 
     void loadMessages();
-    const intervalId = window.setInterval(() => void loadMessages(), 5000);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadMessages();
+      }
+    }, 5000);
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         void loadMessages();
@@ -263,6 +265,68 @@ const ChatWindow = ({ conversationId }: { conversationId?: string }) => {
       window.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [conversationId, getToken, user?.id]);
+
+  useEffect(() => {
+    const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3001/api";
+    const WS_URL = API_URL.replace(/\/api\/?$/, "");
+
+    socketRef.current = io(WS_URL, { withCredentials: true });
+
+    socketRef.current.on("connect", () => {
+      // console.log("socket connected", socketRef.current?.id);
+    });
+
+    socketRef.current.on("message.created", (message: SocketMessage) => {
+      if (!message) return;
+      const conversationIdFromMsg = message.conversation?.id || message.conversationId;
+      if (!conversationId || conversationIdFromMsg !== conversationId) return;
+
+      const parsedContent = parseMessagePayload(message.content || "");
+      const newChatMessage: ChatMessage = {
+        id: message.id,
+        author: message.sender?.id === user?.id ? "You" : message.sender?.name || "Unknown",
+        content: parsedContent.text,
+        senderId: message.sender?.id || "",
+        avatarUrl: message.sender?.imageUrl ?? null,
+        attachments: parsedContent.attachments,
+        createdAt: message.createdAt,
+      };
+
+      setMessages((current) => {
+        // prevent duplicates
+        if (current.find((m) => m.id === newChatMessage.id)) return current;
+        return [...current, newChatMessage];
+      });
+    });
+
+    socketRef.current.on("typing.updated", (typingUsersPayload: Array<{ userId: string; userName: string }>) => {
+      if (!conversationId) return;
+      setTypingUsers(typingUsersPayload.filter((t) => t.userId !== user?.id));
+    });
+
+    return () => {
+      try {
+        socketRef.current?.disconnect();
+      } catch (error) {
+        console.error("Failed to disconnect socket", error);
+      }
+      socketRef.current = null;
+    };
+  }, [user?.id, conversationId]);
+
+  useEffect(() => {
+    // join conversation room when it changes
+    const socket = socketRef.current;
+    if (!socket) return;
+    if (conversationId) {
+      socket.emit("join", conversationId);
+    }
+
+    return () => {
+      if (!socket) return;
+      if (conversationId) socket.emit("leave", conversationId);
+    };
+  }, [conversationId]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -407,7 +471,6 @@ const ChatWindow = ({ conversationId }: { conversationId?: string }) => {
                 content: parsedContent.text,
                 attachments: parsedContent.attachments,
                 deleted: parsedContent.deleted,
-                deletedById: parsedContent.deletedById,
                 deletedByName: parsedContent.deletedByName,
               }
             : message,
