@@ -67,6 +67,11 @@
   background: rgba(255, 255, 255, 0.03);
 }
 
+.notification-bell__container {
+  position: relative;
+  display: inline-block;
+}
+
 .notification-bell--open,
 .notification-bell--open:hover {
   background: rgba(37, 99, 235, 0.2);

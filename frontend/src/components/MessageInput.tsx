@@ -31,7 +31,7 @@ const MessageInput = ({ value, onChange, onSend, onFileSelect, pendingAttachment
 
   return (
     <div className="message-input" style={{ flexDirection: "column", gap: 8, width: "100%" }}>
-      <div className="message-input__controls" style={{ display: "flex", gap: 12, alignItems: "flex-start", width: "100%" }}>
+      <div className="message-input__controls" style={{ display: "flex", gap: 12, alignItems: "stretch", width: "100%" }}>
         <label className="message-input__attach" aria-label="Attach a file" role="button" tabIndex={0}>
           <input
             className="message-input__file"
@@ -43,7 +43,7 @@ const MessageInput = ({ value, onChange, onSend, onFileSelect, pendingAttachment
           />
           <span>Attach</span>
         </label>
-        <div className="message-input__bubble" style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8, padding: 5, borderRadius: 14, background: "#0f172a", border: "1px solid #334155" }}>
+        <div className="message-input__bubble" style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8, padding: 5, borderRadius: 14, background: "#0f172a", border: "1px solid #334155", minHeight: 56 }}>
           {pendingAttachments.length > 0 && (
             <div className="message-input__attachments" style={{ order: 0, display: "flex", gap: 8, flexWrap: "nowrap", overflowX: "auto", alignItems: "center", width: "100%", paddingBottom: 6 }}>
               {pendingAttachments.map((attachment, index) => (
@@ -83,7 +83,14 @@ const MessageInput = ({ value, onChange, onSend, onFileSelect, pendingAttachment
             className="message-input__field"
             disabled={disabled}
             rows={1}
-            style={{ order: 1, width: "100%", minHeight: 40, outline: "none", color: "#e2e8f0", resize: "vertical", overflowY: "auto" }}
+            style={{
+              order: 1,
+              width: "100%",
+              minHeight: 40,
+              outline: "none",
+              color: "#e2e8f0",
+              resize: "vertical",
+            }}
           />
         </div>
         <button

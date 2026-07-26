@@ -267,7 +267,7 @@ const ChatWindow = ({
   }, [conversationId, getToken, user?.id]);
 
   useEffect(() => {
-    const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3001/api";
+    const API_URL = import.meta.env.VITE_API_URL;
     const WS_URL = API_URL.replace(/\/api\/?$/, "");
 
     socketRef.current = io(WS_URL, { withCredentials: true });
@@ -297,6 +297,8 @@ const ChatWindow = ({
         if (current.find((m) => m.id === newChatMessage.id)) return current;
         return [...current, newChatMessage];
       });
+
+      window.dispatchEvent(new CustomEvent("newIncomingMessage"));
     });
 
     socketRef.current.on("typing.updated", (typingUsersPayload: Array<{ userId: string; userName: string }>) => {

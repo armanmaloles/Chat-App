@@ -5,9 +5,10 @@ import Groups from "../pages/Groups";
 import Notifications from "../pages/Notifications";
 import Settings from "../pages/Settings";
 import { useAuth, useUser } from "@clerk/clerk-react";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import NotificationsModal from "../components/NotificationsModal";
+import { io, type Socket } from "socket.io-client";
 import {
   getUserConversations,
 
@@ -45,6 +46,16 @@ type ConversationMessage = {
   };
 };
 
+type IncomingSocketMessage = {
+  sender?: {
+    id?: string;
+  };
+  conversation?: {
+    id?: string;
+  };
+  conversationId?: string;
+};
+
 type Conversation = {
   id: string;
   name?: string | null;
@@ -66,6 +77,9 @@ function NotificationBell() {
   const [notifications, setNotifications] = useState<NotificationSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [hasNewActivity, setHasNewActivity] = useState(false);
+  const socketRef = useRef<Socket | null>(null);
+  const joinedConversationIdsRef = useRef<Set<string>>(new Set());
 
   const getConversationTitle = useCallback(
     (conversation: Conversation) => {
@@ -102,8 +116,20 @@ function NotificationBell() {
     try {
       const token = await getToken();
       const response = await getUserConversations(user.id, token);
+      const userConversations = response.data as UserConversationItem[];
+
+      userConversations.forEach((item) => {
+        const conversationId = item.conversation?.id;
+        if (!conversationId || joinedConversationIdsRef.current.has(conversationId)) {
+          return;
+        }
+
+        joinedConversationIdsRef.current.add(conversationId);
+        socketRef.current?.emit("join", conversationId);
+      });
+
       const summaries = await Promise.all(
-        (response.data as UserConversationItem[])
+        userConversations
           .filter((item) => item.notificationsEnabled)
           .map(async (item) => {
             const conversationId = item.conversation.id;
@@ -155,6 +181,7 @@ function NotificationBell() {
         (a, b) => new Date(b.latestAt).getTime() - new Date(a.latestAt).getTime(),
       );
       setNotifications(filteredSummaries);
+      setHasNewActivity(filteredSummaries.length > 0);
     } catch (fetchError) {
       console.error("Failed to load notifications", fetchError);
       setError("Unable to fetch notifications. Please try again.");
@@ -172,6 +199,44 @@ function NotificationBell() {
   }, [loadNotifications]);
 
   useEffect(() => {
+    if (!user?.id) return;
+
+    const API_URL = import.meta.env.VITE_API_URL;
+    const WS_URL = API_URL.replace(/\/api\/?$/, "");
+    const socket = io(WS_URL, { withCredentials: true });
+    socketRef.current = socket;
+    const joinedConversationIds = joinedConversationIdsRef.current;
+
+    socket.on("connect", () => {
+      joinedConversationIds.forEach((conversationId) => {
+        socket.emit("join", conversationId);
+      });
+    });
+
+    socket.on("message.created", (message: IncomingSocketMessage) => {
+      if (!message) return;
+      if (message.sender?.id === user.id) return;
+
+      setHasNewActivity(true);
+      window.dispatchEvent(new CustomEvent("newIncomingMessage"));
+      void loadNotifications();
+    });
+
+    return () => {
+      try {
+        joinedConversationIds.forEach((conversationId) => {
+          socket.emit("leave", conversationId);
+        });
+        joinedConversationIds.clear();
+        socket.disconnect();
+      } catch {
+        // ignore
+      }
+      socketRef.current = null;
+    };
+  }, [loadNotifications, user?.id]);
+
+  useEffect(() => {
     if (!open) return;
 
     const load = async () => {
@@ -185,7 +250,12 @@ function NotificationBell() {
     if (open) return;
 
     const handleRead = () => {
+      setHasNewActivity(false);
       void loadNotifications();
+    };
+
+    const handleIncomingMessage = () => {
+      setHasNewActivity(true);
     };
 
     const handleStorage = (event: StorageEvent) => {
@@ -207,12 +277,14 @@ function NotificationBell() {
     window.addEventListener("conversationRead", handleRead);
     window.addEventListener("storage", handleStorage);
     window.addEventListener("conversationUpdated", handleConversationUpdate);
+    window.addEventListener("newIncomingMessage", handleIncomingMessage);
     window.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       window.removeEventListener("conversationRead", handleRead);
       window.removeEventListener("storage", handleStorage);
       window.removeEventListener("conversationUpdated", handleConversationUpdate);
+      window.removeEventListener("newIncomingMessage", handleIncomingMessage);
       window.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [loadNotifications, open]);
@@ -226,8 +298,10 @@ function NotificationBell() {
     setOpen(true);
   };
 
+  const shouldShowIndicator = notifications.length > 0 || hasNewActivity;
+
   return (
-    <div style={{ display: "inline-block" }}>
+    <div className="notification-bell__container">
       <button
         className={`app-icon notification-bell${open ? " notification-bell--open" : ""}`}
         aria-label="Notifications"
@@ -238,7 +312,7 @@ function NotificationBell() {
       >
         🔔
       </button>
-      {notifications.length > 0 && (
+      {shouldShowIndicator && (
         <span className="notification-bell__indicator" aria-hidden="true" />
       )}
       {open && (
