@@ -4,7 +4,7 @@
   white-space: pre-wrap;
   word-break: break-word;
   overflow-wrap: anywhere;
-  padding: 14px 16px;
+  padding: 10px 12px;
   border-radius: 18px;
   background: #1f2937;
   color: #e2e8f0;
@@ -13,12 +13,17 @@
 .message-thread {
   display: flex;
   align-items: flex-end;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
+  justify-self: start;
+  margin-right: 80px;
 }
 
 .message-thread--own {
   justify-content: flex-end;
+  justify-self: end;
+  margin-left: 90px;
+  margin-right: 0;
 }
 
 .message-thread--own .message-bubble__meta-column {
@@ -74,6 +79,8 @@
 
 .message-bubble__header {
   display: flex;
+  align-items: center;
+  gap: 8px;
   min-height: 1.2rem;
 }
 

@@ -527,7 +527,12 @@ const ChatWindow = ({
         createdAt: createdMessage.createdAt || new Date().toISOString(),
       };
 
-      setMessages((current) => [...current, newChatMessage]);
+      setMessages((current) => {
+        if (current.find((message) => message.id === newChatMessage.id)) {
+          return current;
+        }
+        return [...current, newChatMessage];
+      });
       setDraft("");
       setCurrentPendingAttachments([]);
       void updateTypingStatus(false);

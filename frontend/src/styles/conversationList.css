@@ -200,6 +200,12 @@
   transition: background 180ms ease, transform 180ms ease, border-color 180ms ease;
 }
 
+@media (min-width: 768px) {
+  .page--groups:not(.page--groups--collapsed) .conversation-list__toggle {
+    margin-left: 10px;
+  }
+}
+
 .conversation-list__toggle:hover {
   background: rgba(255, 255, 255, 0.08);
   border-color: rgba(255, 255, 255, 0.18);
@@ -338,17 +344,42 @@
   width: 56px;
   height: 56px;
   padding: 0;
-  border-radius: 999px;
+  border-radius: 18px;
   display: grid;
   place-items: center;
   background: transparent;
   border: none;
   box-shadow: none;
+  position: relative;
 }
 
 .app-content--conversation-collapsed .page--groups .conversation-list__item:hover {
   transform: none;
   background: transparent;
+}
+
+.app-content--conversation-collapsed .page--groups .conversation-list__item--active,
+.page--groups.page--groups--collapsed .conversation-list__item--active {
+  background: transparent;
+}
+
+.app-content--conversation-collapsed .page--groups .conversation-list__item--active::before,
+.page--groups.page--groups--collapsed .conversation-list__item--active::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: calc(100%);
+  height: calc(100%);
+  border-radius: 18px;
+  background: rgba(37, 99, 235, 0.22);
+  z-index: 0;
+}
+
+.app-content--conversation-collapsed .page--groups .conversation-list__item--active > *,
+.page--groups.page--groups--collapsed .conversation-list__item--active > * {
+  position: relative;
+  z-index: 1;
 }
 
 .app-content--conversation-collapsed .page--groups .conversation-list__details,
@@ -612,15 +643,14 @@
   height: 54px;
   min-width: 54px;
   border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   font-size: 1rem;
   letter-spacing: 0.02em;
   font-weight: 700;
   color: #fff;
   background: linear-gradient(135deg, #2563eb, #141414);
-  overflow: visible;
+  overflow: hidden;
   position: relative;
 }
 
@@ -628,6 +658,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
   display: block;
   border-radius: 50%;
 }

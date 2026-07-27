@@ -129,6 +129,82 @@
   box-shadow: 0 24px 80px rgba(15, 23, 42, 0.35);
 }
 
+.hero-chat-preview {
+  width: min(420px, 100%);
+  padding: 24px;
+  border-radius: 30px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  box-shadow: 0 28px 100px rgba(15, 23, 42, 0.28);
+}
+
+.hero-chat-preview__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  color: #e2e8f0;
+}
+
+.hero-chat-preview__header h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.hero-chat-preview__header p {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: #94a3b8;
+}
+
+.hero-chat-preview__messages {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.hero-chat-preview__message {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: #cbd5e1;
+}
+
+.hero-chat-preview__message--incoming {
+  align-items: flex-start;
+}
+
+.hero-chat-preview__message--outgoing {
+  align-items: flex-end;
+}
+
+.hero-chat-preview__bubble {
+  max-width: 84%;
+  padding: 12px 14px;
+  border-radius: 20px;
+  line-height: 1.5;
+  background: rgba(100, 116, 139, 0.18);
+  color: #e2e8f0;
+}
+
+.hero-chat-preview__message--outgoing .hero-chat-preview__bubble {
+  background: rgba(59, 130, 246, 0.16);
+  color: #bfdbfe;
+}
+
+.hero-chat-preview__footer {
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.hero-chat-preview__input {
+  color: #94a3b8;
+  font-size: 0.88rem;
+}
+
 .hero-card__header {
   display: flex;
   justify-content: space-between;

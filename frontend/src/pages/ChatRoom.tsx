@@ -460,7 +460,7 @@ const ChatRoom = () => {
         </div>
       )}
 
-      <ChatWindow conversationId={id} />
+      <ChatWindow conversationId={id} isGroupConversation={isGroup} />
     </div>
   );
 };

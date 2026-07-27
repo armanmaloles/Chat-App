@@ -115,13 +115,30 @@ function Landing() {
         </div>
 
         <div className="hero-visual">
-          <div className="hero-card">
-            <div className="hero-card__header">
-              <span>Live Group Chat</span>
-              <span className="status-pill">Active</span>
+          <div className="hero-chat-preview">
+            <div className="hero-chat-preview__messages">
+              <div className="hero-chat-preview__message hero-chat-preview__message--incoming">
+                <span>Jess • 2 min ago</span>
+                <div className="hero-chat-preview__bubble">
+                  Hey team, the new design is ready for review.
+                </div>
+              </div>
+              <div className="hero-chat-preview__message hero-chat-preview__message--outgoing">
+                <span>You • now</span>
+                <div className="hero-chat-preview__bubble">
+                  Looks great! Can we ship this by Friday?
+                </div>
+              </div>
+              <div className="hero-chat-preview__message hero-chat-preview__message--incoming">
+                <span>Sam • now</span>
+                <div className="hero-chat-preview__bubble">
+                  Yes. I’ll add the final assets today.
+                </div>
+              </div>
             </div>
-            <div className="hero-card__message">Hey team — the new design is ready for review.</div>
-            <div className="hero-card__info">Shared by Jess • 2 min ago</div>
+            <div className="hero-chat-preview__footer">
+              <div className="hero-chat-preview__input">Type a message...</div>
+            </div>
           </div>
         </div>
       </section>
