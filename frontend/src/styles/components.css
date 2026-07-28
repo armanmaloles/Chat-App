@@ -16,12 +16,15 @@
   gap: 8px;
   min-width: 0;
   justify-self: start;
+  width: fit-content;
+  max-width: 100%;
   margin-right: 80px;
 }
 
 .message-thread--own {
   justify-content: flex-end;
   justify-self: end;
+  width: fit-content;
   margin-left: 90px;
   margin-right: 0;
 }
@@ -75,6 +78,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  align-items: flex-start;
 }
 
 .message-bubble__header {
