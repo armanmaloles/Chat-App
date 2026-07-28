@@ -1,5 +1,5 @@
 import { db } from "./index";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, gt } from "drizzle-orm";
 
 import {
   users,
@@ -240,13 +240,18 @@ export const getMessageById = async (
 };
 
 export const getConversationMessages = async (
-  conversationId: string
+  conversationId: string,
+  after?: Date,
 ) => {
+  const conditions = after
+    ? and(
+        eq(messages.conversationId, conversationId),
+        gt(messages.createdAt, after),
+      )
+    : eq(messages.conversationId, conversationId);
+
   return db.query.messages.findMany({
-    where: eq(
-      messages.conversationId,
-      conversationId
-    ),
+    where: conditions,
 
     with: {
       sender: true,

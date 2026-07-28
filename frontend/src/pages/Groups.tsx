@@ -331,7 +331,7 @@ const Groups = () => {
         </div>
 
         <div className="page--groups__right" style={rightColumnStyle}>
-          <h1 style={{ margin: 0 }}>Groups</h1>
+          <h1 style={{ margin: "0px 8px" }}>Groups</h1>
           <button
             aria-label="Create group"
             className="button create-group"
@@ -383,6 +383,7 @@ const Groups = () => {
             fontSize: "0.95rem",
             margin: "10px 0 8px 10px",
             fontWeight: 600,
+            marginTop: "24px",
           }}
         >
           Your groups
@@ -710,7 +711,8 @@ const Groups = () => {
               const time = formatRelativeTime(lastMessage?.createdAt);
               const isActive =
                 location.pathname === `/app/groups/${g.conversation.id}` ||
-                activeGroupId === g.conversation.id;
+                (location.pathname !== "/app/groups" &&
+                  activeGroupId === g.conversation.id);
               const lastReadAt = localStorage.getItem(
                 `chatApp:conversation:read:${g.conversation.id}`,
               )

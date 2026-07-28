@@ -131,10 +131,10 @@ const Settings = () => {
 
   return (
     <div className="page page--settings">
-      <h1 style={{marginLeft: "12px"}}>Settings</h1>
+      <h1 style={{margin: "5px 10px"}}>Settings</h1>
 
       <section className="settings-section">
-        <h2>Account</h2>
+        <h2 style={{margin: "5px 5px"}}>Account</h2>
         <div className="profile-card">
           <div className="profile-avatar">
             {profile?.imageUrl ? (

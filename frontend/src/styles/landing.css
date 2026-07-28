@@ -315,6 +315,10 @@
     padding: 24px 16px;
   }
 
+  .hero-actions {
+    justify-content: center;
+  }
+
   .feature-grid {
     grid-template-columns: 1fr;
   }

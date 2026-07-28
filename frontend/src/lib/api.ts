@@ -123,8 +123,9 @@ export const updateConversationMemberSettings = async (
 export const getConversationMessages = async (
   conversationId: string,
   token?: string | null,
+  after?: string | Date,
 ) =>
-  apiClient.get(`/conversations/${conversationId}/messages`, {
+  apiClient.get(`/conversations/${conversationId}/messages${after ? `?after=${encodeURIComponent(typeof after === "string" ? after : after.toISOString())}` : ""}`, {
     headers: getAuthHeaders(token),
   });
 

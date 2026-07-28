@@ -79,16 +79,24 @@
   color: #bfdbfe;
 }
 
-.notification-bell__indicator {
+.notification-bell__badge {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 10px;
-  height: 10px;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
   border-radius: 9999px;
   background: #ef4444;
-  border: 2px solid #071026;
-  box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.25);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  box-shadow: none;
   pointer-events: none;
 }
 

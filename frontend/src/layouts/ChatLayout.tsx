@@ -11,6 +11,7 @@ import NotificationsModal from "../components/NotificationsModal";
 import { io, type Socket } from "socket.io-client";
 import {
   getUserConversations,
+  getConversationMessages,
 
   heartbeatUser,
   clearHeartbeatUser,
@@ -49,11 +50,14 @@ type ConversationMessage = {
 type IncomingSocketMessage = {
   sender?: {
     id?: string;
+    name?: string | null;
   };
   conversation?: {
     id?: string;
+    name?: string | null;
   };
   conversationId?: string;
+  content?: string;
 };
 
 type Conversation = {
@@ -96,6 +100,43 @@ function NotificationBell() {
     [user?.id],
   );
 
+  const getNotificationPreview = (content: string, senderName: string) => {
+    if (!content) return `${senderName}:`;
+
+    try {
+      const parsed = JSON.parse(content);
+      if (parsed && typeof parsed === "object") {
+        if (parsed.deleted) {
+          return "Message deleted";
+        }
+
+        const hasAttachments =
+          (Array.isArray(parsed.attachments) && parsed.attachments.length > 0) ||
+          Boolean(parsed.attachment);
+
+        if (hasAttachments) {
+          return senderName === "You"
+            ? "You sent an attachment"
+            : `${senderName} sent an attachment`;
+        }
+
+        if (typeof parsed.text === "string" && parsed.text.trim()) {
+          return `${senderName}: ${parsed.text}`;
+        }
+      }
+    } catch {
+      // fallback to raw content
+    }
+
+    return `${senderName}: ${content}`;
+  };
+
+  const formatNotificationTime = (dateString?: string) => {
+    if (!dateString) return "";
+    const date = new Date(dateString);
+    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  };
+
   const getLastReadDate = (conversationId: string) => {
     const stored = localStorage.getItem(
       `chatApp:conversation:read:${conversationId}`,
@@ -135,17 +176,26 @@ function NotificationBell() {
             const conversationId = item.conversation.id;
             if (!conversationId) return null;
 
-            const latestMessage = item.conversation.messages?.[0];
-            if (!latestMessage?.createdAt) return null;
-
             const lastReadDate = getLastReadDate(conversationId);
-            const latestMessageDate = new Date(latestMessage.createdAt);
-            if (
-              latestMessageDate <= lastReadDate ||
-              latestMessage.sender?.id === user.id
-            ) {
-              return null;
-            }
+            const unreadMessages = ((await getConversationMessages(
+              conversationId,
+              token,
+              lastReadDate,
+            )).data as ConversationMessage[]).filter(
+              (message): message is ConversationMessage & { createdAt: string } => {
+                if (!message.createdAt) return false;
+                if (message.sender?.id === user.id) return false;
+                return new Date(message.createdAt) > lastReadDate;
+              },
+            );
+
+            if (!unreadMessages.length) return null;
+
+            const latestUnread = unreadMessages.reduce((latest, message) =>
+              new Date(message.createdAt).getTime() > new Date(latest.createdAt).getTime()
+                ? message
+                : latest,
+            );
 
             const isGroup = Boolean(item.conversation?.isGroup);
             let otherMemberId: string | undefined;
@@ -166,8 +216,8 @@ function NotificationBell() {
             return {
               conversationId,
               conversationName: getConversationTitle(item.conversation),
-              unreadCount: 1,
-              latestAt: latestMessage.createdAt,
+              unreadCount: unreadMessages.length,
+              latestAt: latestUnread.createdAt || new Date().toISOString(),
               isGroup,
               otherMemberId,
               otherMemberName,
@@ -201,6 +251,14 @@ function NotificationBell() {
   useEffect(() => {
     if (!user?.id) return;
 
+    if (typeof window !== "undefined" && "Notification" in window) {
+      if (Notification.permission === "default") {
+        Notification.requestPermission().catch(() => {
+          // ignore error
+        });
+      }
+    }
+
     const API_URL = import.meta.env.VITE_API_URL;
     const WS_URL = API_URL.replace(/\/api\/?$/, "");
     const socket = io(WS_URL, { withCredentials: true });
@@ -213,9 +271,49 @@ function NotificationBell() {
       });
     });
 
-    socket.on("message.created", (message: IncomingSocketMessage) => {
+    socket.on("message.created", async (message: IncomingSocketMessage) => {
       if (!message) return;
       if (message.sender?.id === user.id) return;
+
+      const senderName = message.sender?.name || "New message";
+      const conversationName = message.conversation?.name || "Chat";
+      const preview = getNotificationPreview(message.content || "", senderName);
+      const messageTime = message.conversation?.id
+        ? formatNotificationTime(new Date().toISOString())
+        : "";
+
+      if (
+        typeof window !== "undefined" &&
+        "Notification" in window &&
+        Notification.permission === "granted" &&
+        document.hidden
+      ) {
+        const unreadSummary = await (async () => {
+          try {
+            const lastReadDate = message.conversation?.id ? getLastReadDate(message.conversation.id) : new Date(0);
+            const unreadMessages = ((await getConversationMessages(
+              message.conversation?.id ?? "",
+              await getToken(),
+              lastReadDate,
+            )).data as ConversationMessage[]).filter(
+              (msg): msg is ConversationMessage & { createdAt: string } => {
+                if (!msg.createdAt) return false;
+                if (msg.sender?.id === user.id) return false;
+                return new Date(msg.createdAt) > lastReadDate;
+              },
+            );
+
+            return unreadMessages.length;
+          } catch {
+            return 1;
+          }
+        })();
+
+        new Notification(`${conversationName} • ${unreadSummary} new`, {
+          body: `${preview} ${messageTime ? `• ${messageTime}` : ""}`.trim(),
+          icon: "/logo.png",
+        });
+      }
 
       setHasNewActivity(true);
       window.dispatchEvent(new CustomEvent("newIncomingMessage"));
@@ -234,7 +332,7 @@ function NotificationBell() {
       }
       socketRef.current = null;
     };
-  }, [loadNotifications, user?.id]);
+  }, [getToken, loadNotifications, user?.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -298,7 +396,8 @@ function NotificationBell() {
     setOpen(true);
   };
 
-  const shouldShowIndicator = notifications.length > 0 || hasNewActivity;
+  const notificationCount = notifications.length || (hasNewActivity ? 1 : 0);
+  const shouldShowIndicator = notificationCount > 0;
 
   return (
     <div className="notification-bell__container">
@@ -313,7 +412,9 @@ function NotificationBell() {
         🔔
       </button>
       {shouldShowIndicator && (
-        <span className="notification-bell__indicator" aria-hidden="true" />
+        <span className="notification-bell__badge" aria-hidden="true">
+          {notificationCount}
+        </span>
       )}
       {open && (
         <div style={{ position: "absolute", right: 0, top: 44, zIndex: 60 }}>

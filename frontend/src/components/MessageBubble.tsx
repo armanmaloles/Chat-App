@@ -21,7 +21,7 @@ type MessageBubbleProps = {
   showAuthor?: boolean;
 };
 
-const MessageBubble = ({ author, content, avatarUrl, attachments, createdAt, isOwn = false, deleted = false, deletedByName, onDelete, isSystemMessage = false, showAuthor = true }: MessageBubbleProps) => {
+const MessageBubble = ({ author, content, avatarUrl, attachments, createdAt, isOwn = false, deleted = false, onDelete, isSystemMessage = false, showAuthor = true }: MessageBubbleProps) => {
   const formatBubbleTime = (dateString?: string) => {
     if (!dateString) return "";
     const date = new Date(dateString);
@@ -102,7 +102,7 @@ const MessageBubble = ({ author, content, avatarUrl, attachments, createdAt, isO
           <div className="message-bubble__content-wrap">
             {deleted ? (
               <div style={{ fontStyle: "italic", color: "#94a3b8" }}>
-                {deletedByName ? `Message deleted by ${deletedByName}` : "Message deleted"}
+                Message deleted
               </div>
             ) : (
               content ? <div>{content}</div> : null

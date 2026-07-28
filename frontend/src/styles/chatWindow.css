@@ -2,7 +2,9 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
+  flex: 1;
   min-height: 0;
+  position: relative;
 }
 
 .chat-window__messages {
@@ -58,8 +60,10 @@
 .chat-window__footer {
   display: flex;
   flex-direction: column;
-  position: sticky;
-  bottom: 0px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 20px;
   z-index: 10;
   width: 100%;
   min-height: auto;
@@ -78,13 +82,17 @@
   width: fit-content;
   align-self: flex-start;
 }
+
 @media (max-width: 414px) {
   .chat-window__messages {
-    max-height: calc(100dvh - 252px);
+    max-height: calc(100dvh - 300px);
   }
 
   .chat-window__footer {
-    bottom: 10px;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
     padding: 8px 0 0;
   }
 }

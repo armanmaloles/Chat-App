@@ -35,6 +35,10 @@
     max-height: calc(100dvh - 250px);
   }
 
+  .conversation-list__scroll-wrapper {
+    max-height: calc(100dvh - 180px);
+  }
+
   .conversation-list {
     gap: 3px;
   }
@@ -68,6 +72,10 @@
 
   .conversation-list__collapsed-chats {
     max-height: calc(100dvh - 250px);
+  }
+
+  .conversation-list__scroll-wrapper {
+    max-height: calc(100dvh - 180px);
   }
 
   .conversation-list {
@@ -130,7 +138,7 @@
 }
 
 .conversation-list__scroll-wrapper {
-  min-height: 220px;
+    min-height: 220px;
   max-height: 420px;
   overflow: hidden;
   border-radius: 20px;
@@ -138,8 +146,8 @@
 
 .page--groups .conversation-list__scroll-wrapper {
   min-height: 0;
-  height: min(560px, calc(100dvh - 240px));
-  max-height: calc(100dvh - 320px);
+  height: min(560px, calc(100dvh));
+  max-height: calc(100dvh - 300px);
   display: flex;
   flex-direction: column;
   margin-left: 10px;
@@ -522,7 +530,7 @@
 .conversation-list__collapsed-online-indicator {
   position: absolute;
   top: 6px;
-  right: 10px;
+  right: 8px;
   width: 10px;
   height: 10px;
   border-radius: 50%;
@@ -575,7 +583,6 @@
 .conversation-list--scroll {
   max-height: 280px;
   overflow-y: auto;
-  overflow-x: hidden;
   padding-right: 4px;
 }
 

@@ -552,10 +552,13 @@
   transform: translateY(-1px);
 }
 
-.notifications-modal__filter--active {
+.notifications-modal__filter.notifications-modal__filter--active,
+.notifications-modal__filter.notifications-modal__filter--active:hover,
+.notifications-modal__filter.notifications-modal__filter--active:focus-visible {
   background: #2563eb;
   color: white;
   border-color: transparent;
+  transform: none;
 }
 
 .notifications-modal__close {
@@ -578,6 +581,25 @@
 
 .notifications-modal__list {
   padding: 8px 10px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.notifications-modal__list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.notifications-modal__list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.notifications-modal__list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+}
+
+.notifications-modal__list::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
 }
 
 .notifications-modal__item {

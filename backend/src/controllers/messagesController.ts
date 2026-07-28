@@ -145,7 +145,9 @@ export const getConversationMessagesHandler = async (req: Request, res: Response
     const conversationId = Array.isArray(req.params.conversationId)
       ? req.params.conversationId[0]
       : req.params.conversationId;
-    const messages = await getConversationMessages(conversationId);
+    const afterParam = typeof req.query.after === "string" ? req.query.after : undefined;
+    const afterDate = afterParam ? new Date(afterParam) : undefined;
+    const messages = await getConversationMessages(conversationId, afterDate);
     return res.status(200).json(messages);
   } catch (error) {
     console.error("Get conversation messages error:", error);

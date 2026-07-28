@@ -15,23 +15,23 @@ import "../styles/landing.css";
 const featureList = [
   {
     icon: "⚡",
-    title: "Instant messaging",
-    description: "Send messages and files instantly with a modern chat experience.",
+    title: "Instant chat",
+    description: "Send messages and files instantly.",
   },
   {
     icon: "👥",
-    title: "Group conversations",
-    description: "Create group rooms for teams, events, or communities.",
+    title: "Group rooms",
+    description: "Create groups for teams and events.",
   },
   {
     icon: "📁",
-    title: "Smart attachments",
-    description: "Share images, documents, and videos without friction.",
+    title: "Attachments",
+    description: "Share images, docs, and video.",
   },
   {
     icon: "🔐",
     title: "Secure login",
-    description: "Guaranteed secure authentication powered by Clerk.",
+    description: "Safe authentication with Clerk.",
   },
 ];
 
@@ -94,13 +94,8 @@ function Landing() {
 
       <section className="hero">
         <div className="hero-copy">
-          <span className="hero-pill">Modern chat for teams and communities</span>
-          <h2>Fast, secure messaging that keeps your conversations moving.</h2>
-          <p>
-            Build rich group chats, share files, and keep every conversation organized
-            in one place. Experience smooth chat performance powered by modern web
-            technologies.
-          </p>
+          <h2>Fast, secure chat for teams and friends.</h2>
+          <p>Share messages, files, and group conversations in one place.</p>
 
           <div className="hero-actions">
             <SignedOut>
@@ -145,8 +140,8 @@ function Landing() {
 
       <section className="features">
         <div className="section-heading">
-          <p className="eyebrow">Built for better chats</p>
-          <h3>Everything you need to stay connected.</h3>
+          <p className="eyebrow">Built for chats</p>
+          <h3>Stay connected with less clutter.</h3>
         </div>
 
         <div className="feature-grid">
