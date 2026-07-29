@@ -122,6 +122,16 @@
   grid-template-columns: 72px 88px minmax(0, 1fr);
 }
 
+.app-content--sidebar-collapsed .app-conversations,
+.app-content--conversation-collapsed .app-conversations {
+  display: block;
+}
+
+.app-content--sidebar-collapsed .app-chat,
+.app-content--conversation-collapsed .app-chat {
+  width: 100%;
+}
+
 @media (min-width: 415px) and (max-width: 767px) {
   .app-root,
   .app-navbar,
@@ -309,9 +319,25 @@
   flex: 1;
   min-width: 0;
   width: 100%;
+  max-width: none;
   height: 100%;
   padding-left: 4px;
   overflow: hidden;
+}
+
+.app-chat .page--chat-room {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+
+.chat-window {
+  width: 100%;
+  max-width: none;
+}
+
+.app-content {
+  align-items: stretch;
 }
 
 .app-chat__empty {

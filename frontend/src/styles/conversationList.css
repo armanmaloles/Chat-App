@@ -59,7 +59,7 @@
   .page--conversation-list {
     grid-template-columns: 1fr;
   }
-
+  
   .conversation-list__sidebar {
     padding: 12px;
     gap: 12px;
@@ -138,10 +138,16 @@
 }
 
 .conversation-list__scroll-wrapper {
-    min-height: 220px;
-  max-height: 420px;
+  min-height: 260px;
+  max-height: 560px;
   overflow: hidden;
   border-radius: 20px;
+}
+
+@media (min-width: 992px) {
+  .conversation-list__scroll-wrapper {
+    max-height: min(980px, calc(100dvh - 140px));
+  }
 }
 
 .page--groups .conversation-list__scroll-wrapper {
@@ -581,7 +587,7 @@
 }
 
 .conversation-list--scroll {
-  max-height: 280px;
+  max-height: none;
   overflow-y: auto;
   padding-right: 4px;
 }

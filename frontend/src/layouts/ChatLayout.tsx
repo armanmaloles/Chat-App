@@ -311,7 +311,6 @@ function NotificationBell() {
 
         new Notification(`${conversationName} • ${unreadSummary} new`, {
           body: `${preview} ${messageTime ? `• ${messageTime}` : ""}`.trim(),
-          icon: "/logo.png",
         });
       }
 

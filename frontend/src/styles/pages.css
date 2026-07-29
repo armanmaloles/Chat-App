@@ -224,6 +224,9 @@
   flex-direction: column;
   gap: 20px;
   min-height: 100%;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .chat-room__header {

@@ -89,6 +89,24 @@
   line-height: 1.02;
 }
 
+.hero-visual {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 24px;
+  justify-items: stretch;
+  align-items: start;
+}
+
+.hero-notification-preview,
+.hero-chat-preview {
+  width: 100%;
+  max-width: 100%;
+}
+
+.hero-notification-preview {
+  margin: 0;
+}
+
 .hero-copy p {
   font-size: 1.05rem;
   color: #cbd5e1;
@@ -235,6 +253,55 @@
   color: #94a3b8;
 }
 
+.hero-notification-preview {
+  width: min(420px, 100%);
+  margin-bottom: 24px;
+  padding: 20px 20px 18px;
+  border-radius: 26px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18);
+}
+
+.hero-notification-preview__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #bfdbfe;
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.hero-notification-preview__message {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: nowrap;
+  margin-bottom: 8px;
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.hero-notification-preview__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-notification-preview__time {
+  color: #94a3b8;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.hero-notification-preview__origin {
+  color: #60a5fa;
+  font-size: 0.95rem;
+  word-break: break-word;
+}
+
 .features {
   padding: 24px 0;
 }
@@ -306,7 +373,15 @@
   }
 
   .hero-visual {
-    justify-content: flex-start;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+    justify-items: stretch;
+    align-items: stretch;
+  }
+
+  .hero-notification-preview {
+    order: 0;
   }
 }
 

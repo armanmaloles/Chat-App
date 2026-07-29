@@ -110,6 +110,15 @@ function Landing() {
         </div>
 
         <div className="hero-visual">
+          <div className="hero-notification-preview">
+            <div className="hero-notification-preview__badge">Chat • 1 new</div>
+            <div className="hero-notification-preview__message">
+              <span className="hero-notification-preview__title">arman maloles: Testing web notification</span>
+              <span className="hero-notification-preview__time">09:24 PM</span>
+            </div>
+            <div className="hero-notification-preview__origin">chat-app-ebon-theta-65.vercel.app</div>
+          </div>
+
           <div className="hero-chat-preview">
             <div className="hero-chat-preview__messages">
               <div className="hero-chat-preview__message hero-chat-preview__message--incoming">
