@@ -559,8 +559,10 @@ const ChatWindow = ({
     }
   };
 
+  const hasAttachments = currentPendingAttachments.length > 0;
+
   return (
-    <section className="chat-window">
+    <section className={`chat-window ${hasAttachments ? "has-attachments" : ""}`}>
       <div className="chat-window__messages">
         {messages.length === 0 ? (
           <div className="chat-window__empty">

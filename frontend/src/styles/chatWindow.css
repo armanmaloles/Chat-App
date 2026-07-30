@@ -7,11 +7,19 @@
   position: relative;
 }
 
+.chat-window {
+  --footer-extra-height: -70px;
+}
+
+.chat-window.has-attachments {
+  --footer-extra-height: 0px; /* extra space consumed when attachments shown */
+}
+
 .chat-window__messages {
   display: grid;
   gap: 12px;
   overflow-y: auto;
-  max-height: calc(100dvh - 300px);
+  max-height: calc(100dvh - 300px - var(--footer-extra-height));
   padding-right: 4px;
 }
 
@@ -85,14 +93,14 @@
 
 @media (max-width: 414px) {
   .chat-window__messages {
-    max-height: calc(100dvh - 300px);
+    max-height: calc(100dvh - 300px - var(--footer-extra-height));
   }
 
   .chat-window__footer {
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    left: 0px;
+    right: 0px;
+    bottom: 10px;
     padding: 8px 0 0;
   }
 }

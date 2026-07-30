@@ -15,12 +15,12 @@
   display: none;
 }
 
-@media (min-width: 415px) and (max-width: 767px) {
+@media (min-width: 215px) and (max-width: 767px) {
   .page--conversation-list {
     grid-template-columns: 1fr;
     gap: 0;
   }
-
+ 
   .conversation-list__sidebar {
     padding: 8px;
     gap: 12px;
@@ -36,7 +36,28 @@
   }
 
   .conversation-list__scroll-wrapper {
-    max-height: calc(100dvh - 180px);
+    /* Force a fixed inner scrollable area on very small screens */
+    height: 300px !important;
+    max-height: 300px !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .conversation-list__scroll-wrapper::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  .conversation-list__scroll-wrapper::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .conversation-list__scroll-wrapper::-webkit-scrollbar-thumb {
+    background: #b5b5b5;
+    border-radius: 10px;
+  }
+
+  .conversation-list__scroll-wrapper::-webkit-scrollbar-thumb:hover {
+    background: #8a8a8a;
   }
 
   .conversation-list {
@@ -75,7 +96,28 @@
   }
 
   .conversation-list__scroll-wrapper {
-    max-height: calc(100dvh - 180px);
+    /* Force a fixed inner scrollable area on very small screens */
+    height: 300px !important;
+    max-height: 300px !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .conversation-list__scroll-wrapper::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  .conversation-list__scroll-wrapper::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .conversation-list__scroll-wrapper::-webkit-scrollbar-thumb {
+    background: #b5b5b5;
+    border-radius: 10px;
+  }
+
+  .conversation-list__scroll-wrapper::-webkit-scrollbar-thumb:hover {
+    background: #8a8a8a;
   }
 
   .conversation-list {
