@@ -4,7 +4,7 @@
 
 ## Description
 
-**Chat App** is a modern real-time messaging application that enables users to communicate through private and group conversations in a secure and intuitive environment. Designed with a clean and responsive user interface, the application provides seamless messaging, user authentication, notifications, and conversation management across desktop and mobile devices. The application delivers a fast and engaging real-time communication experience.
+**Chat App** is a modern real-time messaging application that enables users to communicate through private and group conversations in a secure and intuitive environment. Designed with a clean and responsive user interface, the application provides seamless messaging, user authentication, notifications, and conversation management across desktop and mobile browser. The application delivers a fast and engaging real-time communication experience.
 
 ## Features
 
@@ -33,8 +33,6 @@
 ### ⚙️ Account Management
 - Delete user account functionality.
 
----
-
 ## Tech Stack
 
 ### Frontend
@@ -45,15 +43,20 @@
 ### Backend
 - Express.js
 - TypeScript
+- Socket.IO
 
 ### Runtime Environment
 - Node.js
 
 ### Database
 - PostgreSQL
+- Drizzle ORM
 
 ### Authentication
 - Clerk Authentication
+
+### Containerization
+- Docker
 
 ### Deployment
 - Vercel (Frontend)
