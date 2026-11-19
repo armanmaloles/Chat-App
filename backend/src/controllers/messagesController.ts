@@ -6,6 +6,8 @@ import {
   sendMessage,
 } from "../db/queries";
 import { getIo } from "../socket";
+import { v2 as cloudinary } from "cloudinary";
+import { ENV } from "../config/env";
 
 type ClerkRequest = Request & {
   auth?: {
@@ -28,6 +30,82 @@ type MessagePayload = {
   attachments?: AttachmentPayload[];
 };
 
+const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024;
+const allowedMimeTypes = [
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/gif",
+  "image/webp",
+  "image/svg+xml",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/csv",
+];
+
+const uploadAttachment = async (attachment: AttachmentPayload) => {
+  const mimeType = attachment.mimeType ?? "";
+  if (!allowedMimeTypes.includes(mimeType)) {
+    throw new Error("Unsupported file type");
+  }
+
+  const dataUrlMatch = attachment.dataUrl?.match(
+    /^data:([^;,]+);base64,([A-Za-z0-9+/]+={0,2})$/,
+  );
+  if (!dataUrlMatch || dataUrlMatch[1] !== mimeType) {
+    throw new Error("Invalid attachment data");
+  }
+
+  const fileBuffer = Buffer.from(dataUrlMatch[2], "base64");
+  if (fileBuffer.length > MAX_ATTACHMENT_SIZE) {
+    throw new Error("File too large");
+  }
+
+  if (
+    !ENV.CLOUDINARY_CLOUD_NAME ||
+    !ENV.CLOUDINARY_API_KEY ||
+    !ENV.CLOUDINARY_API_SECRET
+  ) {
+    throw new Error("Cloudinary is not configured");
+  }
+
+  cloudinary.config({
+    cloud_name: ENV.CLOUDINARY_CLOUD_NAME,
+    api_key: ENV.CLOUDINARY_API_KEY,
+    api_secret: ENV.CLOUDINARY_API_SECRET,
+  });
+
+  const result = await cloudinary.uploader.upload(attachment.dataUrl!, {
+    resource_type: "auto",
+    folder: "chat-app/messages",
+    use_filename: true,
+    unique_filename: true,
+    filename_override: attachment.fileName,
+  });
+
+  return {
+    fileName: attachment.fileName || "file",
+    mimeType,
+    fileSize: fileBuffer.length,
+    kind: mimeType.startsWith("video/")
+      ? "video"
+      : mimeType.startsWith("image/")
+        ? "image"
+        : "document",
+    extension: attachment.fileName?.split(".").pop()?.toLowerCase() ?? "",
+    url: result.secure_url,
+    publicId: result.public_id,
+  };
+};
+
 export const createMessageHandler = async (req: Request, res: Response) => {
   try {
     const conversationId = Array.isArray(req.params.conversationId)
@@ -35,9 +113,17 @@ export const createMessageHandler = async (req: Request, res: Response) => {
       : req.params.conversationId;
 
     const body = req.body as MessagePayload;
+    const userId = (req as ClerkRequest).auth?.userId;
+
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
 
     if (!body.senderId || typeof body.senderId !== "string") {
       return res.status(400).json({ error: "senderId is required" });
+    }
+    if (body.senderId !== userId) {
+      return res.status(403).json({ error: "Forbidden" });
     }
 
     const attachments = Array.isArray(body.attachments)
@@ -46,48 +132,13 @@ export const createMessageHandler = async (req: Request, res: Response) => {
       ? [body.attachment]
       : [];
     const content = typeof body.content === "string" ? body.content : "";
-    const allowedMimeTypes = [
-      // images
-      "image/png",
-      "image/jpeg",
-      "image/jpg",
-      "image/gif",
-      "image/webp",
-      "image/svg+xml",
-      // videos
-      "video/mp4",
-      "video/webm",
-      "video/quicktime",
-      // documents
-      "application/pdf",
-      "application/msword",
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      "application/vnd.ms-excel",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "application/vnd.ms-powerpoint",
-      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-      "text/csv",
-    ];
 
     let storedContent = content;
 
     if (attachments.length > 0) {
-      const validatedAttachments = attachments.map((attachment) => {
-        const mime = attachment.mimeType ?? "";
-        if (!mime || !allowedMimeTypes.includes(mime)) {
-          throw new Error("Unsupported file type");
-        }
-
-        const kind = mime.startsWith("video/") ? "video" : mime.startsWith("image/") ? "image" : "document";
-
-        return {
-          fileName: attachment.fileName,
-          mimeType: mime,
-          fileSize: attachment.fileSize ?? 0,
-          dataUrl: attachment.dataUrl,
-          kind,
-        };
-      });
+      const validatedAttachments = await Promise.all(
+        attachments.map(uploadAttachment),
+      );
 
       storedContent = JSON.stringify({
         text: content,
@@ -120,6 +171,17 @@ export const createMessageHandler = async (req: Request, res: Response) => {
     return res.status(201).json(message);
   } catch (error) {
     console.error("Create message error:", error);
+    const message = error instanceof Error ? error.message : "";
+    if (
+      message === "Unsupported file type" ||
+      message === "Invalid attachment data" ||
+      message === "File too large"
+    ) {
+      return res.status(400).json({ error: message });
+    }
+    if (message === "Cloudinary is not configured") {
+      return res.status(503).json({ error: message });
+    }
     return res.status(500).json({ error: "Failed to send message" });
   }
 };

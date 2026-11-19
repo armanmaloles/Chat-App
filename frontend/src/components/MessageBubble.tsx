@@ -4,6 +4,7 @@ type MessageAttachment = {
   fileName: string;
   fileSize: number;
   dataUrl: string;
+  url?: string;
   extension: string;
 };
 
@@ -112,12 +113,12 @@ const MessageBubble = ({ author, content, avatarUrl, attachments, createdAt, isO
                 {attachments.map((attachment, index) => (
                   <div key={`${attachment.fileName}-${index}`}>
                     {attachment.kind === "image" ? (
-                      <img src={attachment.dataUrl} alt={attachment.fileName} style={{ maxWidth: "100%", borderRadius: "0.75rem", display: "block" }} />
+                      <img src={attachment.url || attachment.dataUrl} alt={attachment.fileName} style={{ maxWidth: "100%", borderRadius: "0.75rem", display: "block" }} />
                     ) : attachment.kind === "video" ? (
-                      <video src={attachment.dataUrl} controls style={{ maxWidth: "100%", borderRadius: "0.75rem", display: "block" }} />
+                      <video src={attachment.url || attachment.dataUrl} controls style={{ maxWidth: "100%", borderRadius: "0.75rem", display: "block" }} />
                     ) : (
                       <a
-                        href={attachment.dataUrl}
+                        href={attachment.url || attachment.dataUrl}
                         download={attachment.fileName}
                         className={`message-bubble__attachment${isOwn ? " message-bubble__attachment--own" : ""}`}
                       >

@@ -17,6 +17,7 @@ type MessageAttachment = {
   fileName: string;
   fileSize: number;
   dataUrl: string;
+  url?: string;
   extension: string;
 };
 
@@ -83,6 +84,7 @@ const parseMessagePayload = (content: string) => {
               extension: attachment.extension ?? extensionFromName,
               fileSize: attachment.fileSize ?? 0,
               dataUrl: attachment.dataUrl ?? "",
+              url: attachment.url,
               mimeType: attachment.mimeType ?? "",
               fileName: attachment.fileName ?? "file",
             };
@@ -386,8 +388,10 @@ const ChatWindow = ({
         "image/jpg",
         "image/gif",
         "image/webp",
+        "image/svg+xml",
         "video/mp4",
         "video/webm",
+        "video/quicktime",
         "application/pdf",
         "application/msword",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -395,12 +399,27 @@ const ChatWindow = ({
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "application/vnd.ms-powerpoint",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "text/csv",
       ];
 
       // accept files by mime type or by extension fallback
       const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-      const allowedExtensions = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx"];
-      const isAllowed = allowedMimeTypes.includes(file.type) || allowedExtensions.includes(extension);
+      const allowedExtensions = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv"];
+      const mimeTypeByExtension: Record<string, string> = {
+        pdf: "application/pdf",
+        doc: "application/msword",
+        docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        xls: "application/vnd.ms-excel",
+        xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ppt: "application/vnd.ms-powerpoint",
+        pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        csv: "text/csv",
+      };
+      const mimeType = file.type || mimeTypeByExtension[extension] || "application/octet-stream";
+      const isAllowed =
+        allowedMimeTypes.includes(mimeType) ||
+        mimeType.startsWith("image/") ||
+        allowedExtensions.includes(extension);
       if (!isAllowed) {
         reject(new Error("Unsupported file type"));
         return;
@@ -415,8 +434,8 @@ const ChatWindow = ({
       reader.onload = () => {
         const dataUrl = reader.result as string;
         resolve({
-          kind: getAttachmentKind(file.type),
-          mimeType: file.type || "application/octet-stream",
+          kind: getAttachmentKind(mimeType),
+          mimeType,
           fileName: file.name,
           fileSize: file.size,
           dataUrl,
@@ -554,6 +573,11 @@ const ChatWindow = ({
       );
     } catch (error) {
       console.error("Failed to send message", error);
+      const responseError =
+        error && typeof error === "object" && "response" in error
+          ? (error as { response?: { data?: { error?: string } } }).response?.data?.error
+          : undefined;
+      window.alert(responseError || "Failed to send message. Please try again.");
     } finally {
       setIsSending(false);
     }
