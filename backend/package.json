@@ -7,6 +7,9 @@
     "dev": "nodemon",
     "build": "tsc",
     "db:push": "drizzle-kit push",
+    "test": "vitest",
+    "test:run": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "start": "node dist/index.js"
   },
   "keywords": [],
@@ -27,9 +30,11 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/pg": "^8.15.6",
+    "@vitest/coverage-v8": "^5.1.1",
     "drizzle-kit": "^0.31.7",
     "nodemon": "^3.1.11",
     "ts-node": "^10.9.2",
-    "typescript": "^5.4.5"
+    "typescript": "^5.4.5",
+    "vitest": "^5.1.1"
   }
 }
