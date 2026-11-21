@@ -1,7 +1,7 @@
 import express from "express";
-import { ENV } from "./config/env";
 import { clerkMiddleware, UnauthorizedError } from "@clerk/express";
 import cors from "cors";
+import { ENV } from "./config/env";
 import healthRoutes from "./routes/healthRoutes";
 import usersRoutes from "./routes/usersRoutes";
 import conversationsRoutes from "./routes/conversationsRoutes";
@@ -9,7 +9,8 @@ import conversationMembersRoutes from "./routes/conversationMembersRoutes";
 import messagesRoutes from "./routes/messagesRoutes";
 import typingRoutes from "./routes/typingRoutes";
 
-const app = express();
+export const app = express();
+
 app.use(cors({ origin: ENV.FRONTEND_URL }));
 app.use(clerkMiddleware());
 app.use(express.json({ limit: "75mb" }));
@@ -22,7 +23,7 @@ app.use("/api", conversationMembersRoutes);
 app.use("/api", messagesRoutes);
 app.use("/api", typingRoutes);
 
-app.get("/", (req, res) => {
+app.get("/", (_req, res) => {
   res.json({
     message: "Backend is working",
     port: ENV.PORT,
@@ -44,13 +45,4 @@ app.use(
   },
 );
 
-import http from "http";
-import { initSocket } from "./socket";
-
-const server = http.createServer(app);
-
-initSocket(server);
-
-server.listen(ENV.PORT, () =>
-  console.log(`Server is up and running on PORT: ${ENV.PORT}`),
-);
+export default app;

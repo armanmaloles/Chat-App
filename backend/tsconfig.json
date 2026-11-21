@@ -11,6 +11,6 @@
     "resolveJsonModule": true, // Allows importing .json files
     "forceConsistentCasingInFileNames": true // Prevents case-sensitivity bugs
   },
-  "include": ["src/**/*.ts", "src/index.ts"], // Which files to compile
+  "include": ["src/**/*.ts"], // Which files to compile
   "exclude": ["node_modules"] // Which files to ignore
 }
