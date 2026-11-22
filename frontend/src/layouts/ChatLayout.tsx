@@ -471,7 +471,7 @@ function NotificationBell() {
 }
 
 const ChatLayout = () => {
-  const { isSignedIn, getToken } = useAuth();
+  const { isSignedIn, getToken, isLoaded } = useAuth();
   const { user } = useUser();
   const navigate = useNavigate();
   const location = useLocation();
@@ -562,8 +562,8 @@ const ChatLayout = () => {
   }, []);
 
   useEffect(() => {
-    if (!isSignedIn) navigate("/");
-  }, [isSignedIn, navigate]);
+    if (isLoaded && !isSignedIn) navigate("/");
+  }, [isLoaded, isSignedIn, navigate]);
 
   useEffect(() => {
     const handleResize = () => {

@@ -1,0 +1,40 @@
+{
+  "name": "chatapp",
+  "version": "1.0.0",
+  "description": "🌐 **Live Demo:** https://chat-app-ebon-theta-65.vercel.app",
+  "main": "index.js",
+  "dependencies": {
+    "playwright": "^1.65.1",
+    "playwright-core": "^1.65.1"
+  },
+  "devDependencies": {
+    "@clerk/testing": "^2.3.6",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.6",
+    "dotenv": "^18.0.10",
+    "typescript": "^7.0.2"
+  },
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:chromium": "playwright test --project=chromium",
+    "test:e2e:firefox": "playwright test --project=firefox",
+    "test:e2e:webkit": "playwright test --project=webkit",
+    "test:e2e:mobile": "playwright test --project=\"Mobile Chrome\" --project=\"Mobile Safari\"",
+    "test:e2e:report": "playwright show-report",
+    "test:e2e:auth": "playwright test e2e/auth/auth.spec.ts --project=chromium"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/armanmaloles/Chat-App.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/armanmaloles/Chat-App/issues"
+  },
+  "homepage": "https://github.com/armanmaloles/Chat-App#readme"
+}

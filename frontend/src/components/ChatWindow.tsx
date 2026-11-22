@@ -208,10 +208,10 @@ const ChatWindow = ({
 
       try {
         const token = await getToken();
-        const [messagesResponse, typingResponse] = await Promise.all([
-          getConversationMessages(conversationId, token),
-          getTypingStatus(conversationId, token),
-        ]);
+        const messagesResponse = await getConversationMessages(
+          conversationId,
+          token,
+        );
 
         setMessages(
           messagesResponse.data
@@ -236,9 +236,18 @@ const ChatWindow = ({
             .filter((msg: ChatMessage, index: number, self: ChatMessage[]) => index === self.findIndex((m) => m.id === msg.id)),
         );
 
-        setTypingUsers(
-          typingResponse.data.filter((typingUser: { userId: string }) => typingUser.userId !== user?.id),
-        );
+        try {
+          const typingResponse = await getTypingStatus(conversationId, token);
+          setTypingUsers(
+            typingResponse.data.filter(
+              (typingUser: { userId: string }) =>
+                typingUser.userId !== user?.id,
+            ),
+          );
+        } catch (typingError) {
+          console.warn("Failed to load typing status", typingError);
+          setTypingUsers([]);
+        }
 
         setIsConversationLoaded(true);
         markConversationRead(conversationId);
