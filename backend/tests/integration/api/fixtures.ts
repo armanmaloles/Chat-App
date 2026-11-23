@@ -1,12 +1,5 @@
 import type { Express } from "express";
 import { vi } from "vitest";
-import { queryMocks } from "./queryMocks";
-
-export { queryMocks };
-
-vi.mock("../../../src/db/queries", async () => {
-  return (await import("./queryMocks")).queryMocks;
-});
 
 vi.mock("@clerk/express", () => {
   const attachTestAuth = (

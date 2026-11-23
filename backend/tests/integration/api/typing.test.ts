@@ -1,7 +1,9 @@
 import type { Express } from "express";
 import request from "supertest";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadApp, queryMocks } from "./fixtures";
+import { beforeAll, describe, expect, it } from "vitest";
+import { loadApp } from "./fixtures";
+import { db } from "../../../src/db";
+import { conversations, users } from "../../../src/db/schema";
 
 describe("typing API", () => {
   let app: Express;
@@ -10,27 +12,31 @@ describe("typing API", () => {
     app = await loadApp();
   });
 
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
   it("sets, reads, and clears typing status", async () => {
-    queryMocks.getUserById.mockResolvedValue({ name: "Test User" });
+    await db.insert(users).values({
+      id: "api-test-user",
+      email: "typing@example.com",
+      name: "Test User",
+    });
+    const [conversation] = await db.insert(conversations).values({
+      createdBy: "api-test-user",
+      isGroup: false,
+    }).returning();
 
     const initialResponse = await request(app).get(
-      "/api/conversations/conversation-typing/typing",
+      `/api/conversations/${conversation.id}/typing`,
     );
     const setResponse = await request(app)
-      .post("/api/conversations/conversation-typing/typing")
+      .post(`/api/conversations/${conversation.id}/typing`)
       .send({ isTyping: true });
     const activeResponse = await request(app).get(
-      "/api/conversations/conversation-typing/typing",
+      `/api/conversations/${conversation.id}/typing`,
     );
     const clearResponse = await request(app)
-      .post("/api/conversations/conversation-typing/typing")
+      .post(`/api/conversations/${conversation.id}/typing`)
       .send({ isTyping: false });
     const clearedResponse = await request(app).get(
-      "/api/conversations/conversation-typing/typing",
+      `/api/conversations/${conversation.id}/typing`,
     );
 
     expect(initialResponse.status).toBe(200);

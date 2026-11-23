@@ -23,10 +23,9 @@ export function initSocket(server: HttpServer) {
     });
 
     socket.on("typing", (payload: any) => {
-      if (!io) return;
       const { conversationId } = payload || {};
       if (conversationId) {
-        io.to(conversationId).emit("typing.updated", payload);
+        getIo().to(conversationId).emit("typing.updated", payload);
       }
     });
   });

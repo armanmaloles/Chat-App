@@ -1,16 +1,13 @@
 import request from "supertest";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Express } from "express";
+import { loadApp } from "./fixtures";
 
 describe("Express app integration", () => {
   let app: Express;
 
   beforeAll(async () => {
-    // The health and root routes do not query the database; this satisfies
-    // the database module's import-time configuration requirement.
-    process.env.DATABASE_URL ??=
-      "postgres://integration-test:integration-test@127.0.0.1:5432/integration_test";
-    ({ default: app } = await import("../../../src/app"));
+    app = await loadApp();
   });
 
   it("serves the health route through the configured middleware and router", async () => {

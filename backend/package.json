@@ -7,9 +7,12 @@
     "dev": "nodemon",
     "build": "tsc",
     "db:push": "drizzle-kit push",
-    "test": "vitest",
-    "test:run": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:run": "npm test",
+    "test:unit": "vitest run --config vitest.unit.config.mts",
+    "test:integration": "vitest run --config vitest.integration.config.mts",
+    "test:integration:watch": "vitest --config vitest.integration.config.mts",
+    "test:coverage": "vitest run --coverage --config vitest.coverage.config.mts",
     "start": "node dist/server.js"
   },
   "keywords": [],
@@ -27,6 +30,7 @@
     "socket.io": "^4.8.1"
   },
   "devDependencies": {
+    "@testcontainers/postgresql": "^12.2.2",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/pg": "^8.15.6",

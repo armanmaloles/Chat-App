@@ -1,7 +1,10 @@
 import type { Express } from "express";
 import request from "supertest";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadApp, queryMocks } from "./fixtures";
+import { beforeAll, describe, expect, it } from "vitest";
+import { loadApp } from "./fixtures";
+import { db } from "../../../src/db";
+import { users } from "../../../src/db/schema";
+import { eq } from "drizzle-orm";
 
 describe("users API", () => {
   let app: Express;
@@ -10,19 +13,21 @@ describe("users API", () => {
     app = await loadApp();
   });
 
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
   it("creates a user", async () => {
-    const user = { id: "api-test-user", name: "Test User" };
-    queryMocks.createUser.mockResolvedValue(user);
+    const user = {
+      id: "api-test-user",
+      email: "test@example.com",
+      name: "Test User",
+    };
 
     const response = await request(app).post("/api/users").send(user);
 
     expect(response.status).toBe(201);
-    expect(response.body).toEqual(user);
-    expect(queryMocks.createUser).toHaveBeenCalledWith(user);
+    expect(response.body).toMatchObject(user);
+    const persisted = await db.query.users.findFirst({
+      where: eq(users.id, user.id),
+    });
+    expect(persisted).toMatchObject(user);
   });
 
   it("upserts a user", async () => {
@@ -31,13 +36,14 @@ describe("users API", () => {
       email: "test@example.com",
       name: "Test User",
     };
-    queryMocks.upsertUser.mockResolvedValue(user);
-
     const response = await request(app).post("/api/users/upsert").send(user);
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual(user);
-    expect(queryMocks.upsertUser).toHaveBeenCalledWith(user);
+    expect(response.body).toMatchObject(user);
+    const persisted = await db.query.users.findFirst({
+      where: eq(users.id, user.id),
+    });
+    expect(persisted).toMatchObject(user);
   });
 
   it("rejects an upsert request without user data", async () => {
@@ -47,7 +53,6 @@ describe("users API", () => {
     expect(response.body).toEqual({
       error: "User ID, email, and name are required",
     });
-    expect(queryMocks.upsertUser).not.toHaveBeenCalled();
   });
 
   it("sets and clears the active user status", async () => {
@@ -61,8 +66,6 @@ describe("users API", () => {
   });
 
   it("lists users", async () => {
-    queryMocks.getAllUsers.mockResolvedValue([]);
-
     const response = await request(app).get("/api/users");
 
     expect(response.status).toBe(200);
@@ -71,34 +74,51 @@ describe("users API", () => {
 
   it("gets a user by ID", async () => {
     const user = { id: "user-2", name: "Another User" };
-    queryMocks.getUserById.mockResolvedValue(user);
+    await db.insert(users).values({
+      id: "user-2",
+      email: "another@example.com",
+      name: "Another User",
+    });
 
     const response = await request(app).get("/api/users/user-2");
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual(user);
-    expect(queryMocks.getUserById).toHaveBeenCalledWith("user-2");
+    expect(response.body).toMatchObject(user);
   });
 
   it("updates a user", async () => {
     const update = { name: "Updated User" };
     const user = { id: "user-2", ...update };
-    queryMocks.updateUser.mockResolvedValue(user);
+    await db.insert(users).values({
+      id: "user-2",
+      email: "another@example.com",
+      name: "Before Update",
+    });
 
     const response = await request(app).put("/api/users/user-2").send(update);
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual(user);
-    expect(queryMocks.updateUser).toHaveBeenCalledWith("user-2", update);
+    expect(response.body).toMatchObject(user);
+    const persisted = await db.query.users.findFirst({
+      where: eq(users.id, "user-2"),
+    });
+    expect(persisted?.name).toBe("Updated User");
   });
 
   it("deletes the authenticated user's account", async () => {
-    queryMocks.deleteUser.mockResolvedValue({ id: "api-test-user" });
+    await db.insert(users).values({
+      id: "api-test-user",
+      email: "delete@example.com",
+      name: "Delete Me",
+    });
 
     const response = await request(app).delete("/api/users/api-test-user");
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ message: "User account deleted" });
-    expect(queryMocks.deleteUser).toHaveBeenCalledWith("api-test-user");
+    const persisted = await db.query.users.findFirst({
+      where: eq(users.id, "api-test-user"),
+    });
+    expect(persisted?.isDeleted).toBe(true);
   });
 });

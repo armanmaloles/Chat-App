@@ -11,6 +11,19 @@ import typingRoutes from "./routes/typingRoutes";
 
 export const app = express();
 
+export const errorHandler = (
+  err: unknown,
+  _req: express.Request,
+  res: express.Response,
+  next: express.NextFunction,
+) => {
+  if (err instanceof UnauthorizedError) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  return next(err);
+};
+
 app.use(cors({ origin: ENV.FRONTEND_URL }));
 app.use(clerkMiddleware());
 app.use(express.json({ limit: "75mb" }));
@@ -30,19 +43,6 @@ app.get("/", (_req, res) => {
   });
 });
 
-app.use(
-  (
-    err: unknown,
-    _req: express.Request,
-    res: express.Response,
-    next: express.NextFunction,
-  ) => {
-    if (err instanceof UnauthorizedError) {
-      return res.status(401).json({ error: "Unauthorized" });
-    }
-
-    return next(err);
-  },
-);
+app.use(errorHandler);
 
 export default app;

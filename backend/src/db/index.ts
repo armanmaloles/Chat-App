@@ -3,14 +3,18 @@ import { Pool } from "pg";
 import * as schema from "./schema";
 import { ENV } from "../config/env";
 
-// Ensure DATABASE_URL exists
-if (!ENV.DATABASE_URL) {
+const databaseUrl = process.env.DATABASE_URL ?? ENV.DATABASE_URL;
+
+if (!databaseUrl) {
   throw new Error("DATABASE_URL is not set in environment variables");
 }
 
-// Create PostgreSQL connection pool
 const dbConnectionString = (() => {
-  const connectionString = ENV.DATABASE_URL!;
+  const connectionString = databaseUrl;
+
+  if (process.env.NODE_ENV === "test") {
+    return connectionString;
+  }
 
   if (/uselibpqcompat=/i.test(connectionString)) {
     return connectionString;
@@ -45,5 +49,8 @@ export const db = drizzle(pool, {
   schema,
 });
 
-// Optional: Export the pool if you need raw SQL queries
 export { pool };
+
+export const closeDatabasePool = async () => {
+  await pool.end();
+};

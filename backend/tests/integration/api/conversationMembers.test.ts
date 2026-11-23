@@ -1,7 +1,9 @@
 import type { Express } from "express";
 import request from "supertest";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadApp, queryMocks } from "./fixtures";
+import { beforeAll, describe, expect, it } from "vitest";
+import { loadApp } from "./fixtures";
+import { db } from "../../../src/db";
+import { conversationMembers, conversations, users } from "../../../src/db/schema";
 
 describe("conversation members API", () => {
   let app: Express;
@@ -10,68 +12,93 @@ describe("conversation members API", () => {
     app = await loadApp();
   });
 
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
   it("lists members", async () => {
-    const members = [{ userId: "api-test-user" }];
-    queryMocks.getConversationMembers.mockResolvedValue(members);
+    await db.insert(users).values([
+      { id: "api-test-user", email: "owner@example.com", name: "Owner" },
+      { id: "user-2", email: "member@example.com", name: "Member" },
+    ]);
+    const [conversation] = await db.insert(conversations).values({
+      createdBy: "api-test-user",
+      isGroup: true,
+    }).returning();
+    await db.insert(conversationMembers).values([
+      { conversationId: conversation.id, userId: "api-test-user" },
+      { conversationId: conversation.id, userId: "user-2" },
+    ]);
 
     const response = await request(app).get(
-      "/api/conversations/conversation-1/members",
+      `/api/conversations/${conversation.id}/members`,
     );
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual(members);
+    expect(response.body).toHaveLength(2);
   });
 
   it("adds a member", async () => {
-    const member = { conversationId: "conversation-1", userId: "user-2" };
-    queryMocks.addMemberToConversation.mockResolvedValue(member);
-    queryMocks.getConversationById.mockResolvedValue({ isGroup: false });
+    await db.insert(users).values([
+      { id: "api-test-user", email: "owner@example.com", name: "Owner" },
+      { id: "user-2", email: "member@example.com", name: "Member" },
+    ]);
+    const [conversation] = await db.insert(conversations).values({
+      createdBy: "api-test-user",
+      isGroup: false,
+    }).returning();
 
     const response = await request(app)
-      .post("/api/conversations/conversation-1/members")
+      .post(`/api/conversations/${conversation.id}/members`)
       .send({ userId: "user-2" });
 
     expect(response.status).toBe(201);
-    expect(response.body).toEqual(member);
-    expect(queryMocks.addMemberToConversation).toHaveBeenCalledWith(member);
+    expect(response.body).toMatchObject({
+      conversationId: conversation.id,
+      userId: "user-2",
+    });
   });
 
   it("updates member settings", async () => {
-    const member = { userId: "user-2", notificationsEnabled: false };
-    queryMocks.updateConversationMemberSettings.mockResolvedValue(member);
+    await db.insert(users).values([
+      { id: "api-test-user", email: "owner@example.com", name: "Owner" },
+      { id: "user-2", email: "member@example.com", name: "Member" },
+    ]);
+    const [conversation] = await db.insert(conversations).values({
+      createdBy: "api-test-user",
+      isGroup: true,
+    }).returning();
+    await db.insert(conversationMembers).values({
+      conversationId: conversation.id,
+      userId: "user-2",
+    });
 
     const response = await request(app)
-      .put("/api/conversations/conversation-1/members/user-2/settings")
+      .put(`/api/conversations/${conversation.id}/members/user-2/settings`)
       .send({ notificationsEnabled: false });
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual(member);
-    expect(queryMocks.updateConversationMemberSettings).toHaveBeenCalledWith(
-      "conversation-1",
-      "user-2",
-      { notificationsEnabled: false },
-    );
+    expect(response.body.notificationsEnabled).toBe(false);
   });
 
   it("removes a member", async () => {
-    const member = { conversationId: "conversation-1", userId: "user-2" };
-    queryMocks.getUserById.mockResolvedValue(undefined);
-    queryMocks.removeMemberFromConversation.mockResolvedValue(member);
-    queryMocks.getConversationById.mockResolvedValue({ isGroup: false });
+    await db.insert(users).values([
+      { id: "api-test-user", email: "owner@example.com", name: "Owner" },
+      { id: "user-2", email: "member@example.com", name: "Member" },
+    ]);
+    const [conversation] = await db.insert(conversations).values({
+      createdBy: "api-test-user",
+      isGroup: false,
+    }).returning();
+    await db.insert(conversationMembers).values({
+      conversationId: conversation.id,
+      userId: "user-2",
+    });
 
     const response = await request(app).delete(
-      "/api/conversations/conversation-1/members/user-2",
+      `/api/conversations/${conversation.id}/members/user-2`,
     );
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual(member);
-    expect(queryMocks.removeMemberFromConversation).toHaveBeenCalledWith(
-      "conversation-1",
-      "user-2",
-    );
+    expect(response.body).toMatchObject({
+      conversationId: conversation.id,
+      userId: "user-2",
+    });
   });
 });

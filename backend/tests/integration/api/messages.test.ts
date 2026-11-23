@@ -1,7 +1,9 @@
 import type { Express } from "express";
 import request from "supertest";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadApp, queryMocks } from "./fixtures";
+import { beforeAll, describe, expect, it } from "vitest";
+import { loadApp } from "./fixtures";
+import { db } from "../../../src/db";
+import { conversations, messages, users } from "../../../src/db/schema";
 
 describe("messages API", () => {
   let app: Express;
@@ -10,73 +12,93 @@ describe("messages API", () => {
     app = await loadApp();
   });
 
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
   it("creates a message", async () => {
-    const message = { id: "message-1", content: "Hello" };
-    queryMocks.sendMessage.mockResolvedValue(message);
-    queryMocks.getMessageById.mockResolvedValue(undefined);
+    await db.insert(users).values({
+      id: "api-test-user",
+      email: "sender@example.com",
+      name: "Sender",
+    });
+    const [conversation] = await db.insert(conversations).values({
+      createdBy: "api-test-user",
+      isGroup: false,
+    }).returning();
 
     const response = await request(app)
-      .post("/api/conversations/conversation-1/messages")
+      .post(`/api/conversations/${conversation.id}/messages`)
       .send({ senderId: "api-test-user", content: "Hello" });
 
     expect(response.status).toBe(201);
-    expect(response.body).toEqual(message);
-    expect(queryMocks.sendMessage).toHaveBeenCalledWith({
-      conversationId: "conversation-1",
-      senderId: "api-test-user",
-      content: "Hello",
-    });
+    expect(response.body).toMatchObject({ content: "Hello" });
+    const persisted = await db.query.messages.findMany();
+    expect(persisted).toHaveLength(1);
+    expect(persisted[0].content).toBe("Hello");
   });
 
   it("gets a message by ID", async () => {
-    const message = { id: "message-1", content: "Hello" };
-    queryMocks.getMessageById.mockResolvedValue(message);
+    await db.insert(users).values({
+      id: "api-test-user",
+      email: "sender@example.com",
+      name: "Sender",
+    });
+    const [conversation] = await db.insert(conversations).values({
+      createdBy: "api-test-user",
+      isGroup: false,
+    }).returning();
+    const [message] = await db.insert(messages).values({
+      conversationId: conversation.id,
+      senderId: "api-test-user",
+      content: "Hello",
+    }).returning();
 
-    const response = await request(app).get("/api/messages/message-1");
+    const response = await request(app).get(`/api/messages/${message.id}`);
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual(message);
+    expect(response.body).toMatchObject({ id: message.id, content: message.content });
   });
 
   it("lists conversation messages", async () => {
-    const messages = [{ id: "message-1", content: "Hello" }];
-    queryMocks.getConversationMessages.mockResolvedValue(messages);
+    await db.insert(users).values({
+      id: "api-test-user",
+      email: "sender@example.com",
+      name: "Sender",
+    });
+    const [conversation] = await db.insert(conversations).values({
+      createdBy: "api-test-user",
+      isGroup: false,
+    }).returning();
+    await db.insert(messages).values({
+      conversationId: conversation.id,
+      senderId: "api-test-user",
+      content: "Hello",
+    });
 
     const response = await request(app).get(
-      "/api/conversations/conversation-1/messages",
+      `/api/conversations/${conversation.id}/messages`,
     );
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual(messages);
-    expect(queryMocks.getConversationMessages).toHaveBeenCalledWith(
-      "conversation-1",
-      undefined,
-    );
+    expect(response.body).toHaveLength(1);
   });
 
   it("deletes a message sent by the authenticated user", async () => {
-    const message = { id: "message-1", content: "deleted" };
-    queryMocks.getMessageById.mockResolvedValue({
-      senderId: "api-test-user",
-      sender: { name: "Test User" },
+    await db.insert(users).values({
+      id: "api-test-user",
+      email: "sender@example.com",
+      name: "Test User",
     });
-    queryMocks.deleteMessage.mockResolvedValue(message);
+    const [conversation] = await db.insert(conversations).values({
+      createdBy: "api-test-user",
+      isGroup: false,
+    }).returning();
+    const [message] = await db.insert(messages).values({
+      conversationId: conversation.id,
+      senderId: "api-test-user",
+      content: "Original",
+    }).returning();
 
-    const response = await request(app).delete("/api/messages/message-1");
+    const response = await request(app).delete(`/api/messages/${message.id}`);
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual(message);
-    expect(queryMocks.deleteMessage).toHaveBeenCalledWith(
-      "message-1",
-      JSON.stringify({
-        deleted: true,
-        deletedById: "api-test-user",
-        deletedByName: "Test User",
-      }),
-    );
+    expect(response.body.content).toContain('"deleted":true');
   });
 });
