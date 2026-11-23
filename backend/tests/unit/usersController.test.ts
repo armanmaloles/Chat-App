@@ -98,7 +98,7 @@ describe("user handlers", () => {
   });
 
   it("saves a user with the upsert handler", async () => {
-    const user = { id: "user-1", name: "Arman" };
+    const user = { id: "user-1", email: "person@example.com", name: "Arman" };
     vi.mocked(upsertUser).mockResolvedValue(user as never);
     const response = createResponse();
 
@@ -109,12 +109,29 @@ describe("user handlers", () => {
     expect(response.json).toHaveBeenCalledWith(user);
   });
 
+  it("rejects an upsert request without required user data", async () => {
+    const response = createResponse();
+
+    await upsertUserHandler(createRequest({ body: undefined }), response);
+
+    expect(upsertUser).not.toHaveBeenCalled();
+    expect(response.status).toHaveBeenCalledWith(400);
+    expect(response.json).toHaveBeenCalledWith({
+      error: "User ID, email, and name are required",
+    });
+  });
+
   it("returns 500 when upserting a user fails", async () => {
     vi.mocked(upsertUser).mockRejectedValue(new Error("database down"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const response = createResponse();
 
-    await upsertUserHandler(createRequest(), response);
+    await upsertUserHandler(
+      createRequest({
+        body: { id: "user-1", email: "person@example.com", name: "Arman" },
+      }),
+      response,
+    );
 
     expect(response.status).toHaveBeenCalledWith(500);
     expect(response.json).toHaveBeenCalledWith({ error: "Failed to save user" });

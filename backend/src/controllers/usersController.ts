@@ -31,6 +31,15 @@ export const createUserHandler = async (req: Request, res: Response) => {
 };
 
 export const upsertUserHandler = async (req: Request, res: Response) => {
+  const { id, email, name } = req.body ?? {};
+  if (
+    typeof id !== "string" ||
+    typeof email !== "string" ||
+    typeof name !== "string"
+  ) {
+    return res.status(400).json({ error: "User ID, email, and name are required" });
+  }
+
   try {
     const user = await upsertUser(req.body);
     res.status(200).json(user);

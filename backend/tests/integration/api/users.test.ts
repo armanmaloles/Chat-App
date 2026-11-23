@@ -26,7 +26,11 @@ describe("users API", () => {
   });
 
   it("upserts a user", async () => {
-    const user = { id: "api-test-user", name: "Test User" };
+    const user = {
+      id: "api-test-user",
+      email: "test@example.com",
+      name: "Test User",
+    };
     queryMocks.upsertUser.mockResolvedValue(user);
 
     const response = await request(app).post("/api/users/upsert").send(user);
@@ -34,6 +38,16 @@ describe("users API", () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual(user);
     expect(queryMocks.upsertUser).toHaveBeenCalledWith(user);
+  });
+
+  it("rejects an upsert request without user data", async () => {
+    const response = await request(app).post("/api/users/upsert");
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({
+      error: "User ID, email, and name are required",
+    });
+    expect(queryMocks.upsertUser).not.toHaveBeenCalled();
   });
 
   it("sets and clears the active user status", async () => {
