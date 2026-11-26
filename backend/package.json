@@ -6,6 +6,15 @@
   "scripts": {
     "dev": "nodemon",
     "build": "tsc",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:chromium": "playwright test --project=chromium",
+    "test:e2e:firefox": "playwright test --project=firefox",
+    "test:e2e:webkit": "playwright test --project=webkit",
+    "test:e2e:mobile": "playwright test --project=\"Mobile Chrome\" --project=\"Mobile Safari\"",
+    "test:e2e:report": "playwright show-report",
+    "test:e2e:auth": "playwright test tests/e2e/auth/auth.spec.ts --project=chromium",
     "db:push": "drizzle-kit push",
     "test": "npm run test:unit && npm run test:integration",
     "test:run": "npm test",
@@ -13,7 +22,7 @@
     "test:integration": "vitest run --config vitest.integration.config.mts",
     "test:integration:watch": "vitest --config vitest.integration.config.mts",
     "test:coverage": "vitest run --coverage --config vitest.coverage.config.mts",
-    "start": "node dist/server.js"
+    "start": "node dist/src/server.js"
   },
   "keywords": [],
   "author": "",
@@ -27,12 +36,17 @@
     "drizzle-orm": "^0.44.7",
     "express": "^5.2.1",
     "pg": "^8.16.3",
+    "playwright": "^1.65.1",
+    "playwright-core": "^1.65.1",
     "socket.io": "^4.8.1"
   },
   "devDependencies": {
+    "@clerk/testing": "^2.3.6",
+    "@playwright/test": "^1.65.1",
     "@testcontainers/postgresql": "^12.2.2",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
+    "@types/node": "^20.17.0",
     "@types/pg": "^8.15.6",
     "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^5.1.1",

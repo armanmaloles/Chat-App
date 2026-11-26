@@ -13,9 +13,9 @@ import { defineConfig, devices } from '@playwright/test';
  * See https://playwright.dev/docs/test-configuration.
  */
 export default defineConfig({
-  testDir: './e2e',
+  testDir: './tests/e2e',
   testIgnore: '**/setup/**',
-  globalSetup: './e2e/setup/clerk.setup.ts',
+  globalSetup: './tests/e2e/setup/clerk.setup.ts',
   outputDir: 'test-results',
   /* Run tests in files in parallel */
   fullyParallel: true,
@@ -88,14 +88,14 @@ export default defineConfig({
   webServer: [
     {
       command: 'npm run build && npm start',
-      cwd: './backend',
+      cwd: '.',
       url: `${process.env.E2E_BACKEND_URL || 'http://localhost:3001'}/api/health`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
     {
       command: 'npm run dev -- --host 127.0.0.1 --port 5173',
-      cwd: './frontend',
+      cwd: '../frontend',
       url: process.env.E2E_BASE_URL || 'http://localhost:5173',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

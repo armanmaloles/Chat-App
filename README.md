@@ -50,14 +50,15 @@
 
 ### Database
 - PostgreSQL
+
+### ORM
 - Drizzle ORM
 
 ### Authentication
 - Clerk Authentication
 
 ### File Storage
-- Images, videos, and documents attached to messages are uploaded to Cloudinary.
-- Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in the backend environment before sending attachments.
+- Cloudinary
 
 ### Containerization
 - Docker
@@ -68,3 +69,24 @@
 
 ### Monitoring
 - UptimeRobot
+
+## Testing Tools
+
+### Unit and Integration Testing
+- Vitest
+- Supertest
+- Testcontainers
+- PostgreSQL Testcontainers
+- Drizzle ORM test helpers
+- V8 Coverage
+
+### Frontend Testing
+- React Testing Library
+- Testing Library DOM
+- Testing Library Jest DOM
+- Testing Library User Event
+- jsdom
+
+### End-to-End Testing
+- Playwright
+- Clerk Testing

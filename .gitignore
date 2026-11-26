@@ -12,9 +12,10 @@ coverage/
 .DS_Store
 
 # Playwright
-/test-results/
-/playwright-report/
-/blob-report/
-/playwright/.cache/
-/playwright/.auth/
-/e2e/test-data/*.json
+/backend/test-results/
+/backend/playwright-report/
+/backend/blob-report/
+/backend/playwright/.cache/
+/backend/playwright/.auth/
+/backend/tests/e2e/test-data/*.json
+/backend/e2e/test-data/*.json

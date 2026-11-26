@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { createTableRelationsHelpers } from "drizzle-orm";
 import {
+  users,
   usersRelations,
   conversationsRelations,
   conversationMembersRelations,
@@ -23,19 +25,22 @@ describe("Drizzle schema relations", () => {
   });
 
   it("executes relation configuration callbacks", () => {
-    const helpers = {
-      many: () => ({
-        withFieldName: (fieldName: string) => ({ fieldName }),
-      }),
-      one: () => ({
-        withFieldName: (fieldName: string) => ({ fieldName }),
-      }),
-    };
-
-    expect(usersRelations.config(helpers)).toBeDefined();
-    expect(conversationsRelations.config(helpers)).toBeDefined();
-    expect(conversationMembersRelations.config(helpers)).toBeDefined();
-    expect(messagesRelations.config(helpers)).toBeDefined();
+    expect(
+      usersRelations.config(createTableRelationsHelpers(users)),
+    ).toBeDefined();
+    expect(
+      conversationsRelations.config(
+        createTableRelationsHelpers(conversations),
+      ),
+    ).toBeDefined();
+    expect(
+      conversationMembersRelations.config(
+        createTableRelationsHelpers(conversationMembers),
+      ),
+    ).toBeDefined();
+    expect(
+      messagesRelations.config(createTableRelationsHelpers(messages)),
+    ).toBeDefined();
   });
 
   it("executes inline foreign-key and table configuration metadata", () => {

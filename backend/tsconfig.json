@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "rootDir": "./src", // Where your source files are
+    "rootDir": ".", // Compile the backend sources and Playwright configuration
     "outDir": "./dist", // Where compiled JS goes
     "module": "Node16", // Output format (Node16-aware resolution)
     "target": "es2022", // JS version to compile to (modern)
@@ -9,8 +9,9 @@
     "skipLibCheck": true, // Skips type-checking .d.ts files (faster builds)
     "moduleResolution": "node16", // How TS finds modules (node_modules lookup)
     "resolveJsonModule": true, // Allows importing .json files
-    "forceConsistentCasingInFileNames": true // Prevents case-sensitivity bugs
+    "forceConsistentCasingInFileNames": true, // Prevents case-sensitivity bugs
+    "types": ["node"]
   },
-  "include": ["src/**/*.ts"], // Which files to compile
-  "exclude": ["node_modules"] // Which files to ignore
+  "include": ["src/**/*.ts", "playwright.config.ts", "e2e/**/*.ts", "tests/e2e/**/*.ts"], // Which files to compile
+  "exclude": ["node_modules", "dist"] // Exclude these directories from compilation
 }
