@@ -27,12 +27,12 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/chatapp_test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/chatapp_test
       PORT: 3001
-      FRONTEND_URL: http://127.0.0.1:5173
-      E2E_BASE_URL: http://127.0.0.1:5173
-      E2E_BACKEND_URL: http://127.0.0.1:3001
-      VITE_API_URL: http://127.0.0.1:3001/api
+      FRONTEND_URL: http://localhost:5173
+      E2E_BASE_URL: http://localhost:5173
+      E2E_BACKEND_URL: http://localhost:3001
+      VITE_API_URL: http://localhost:3001/api
       E2E_AUTH_STATE_A: backend/tests/e2e/test-data/auth-a.json
       E2E_AUTH_STATE_B: backend/tests/e2e/test-data/auth-b.json
       VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.E2E_CLERK_PUBLISHABLE_KEY }}
@@ -53,6 +53,8 @@ jobs:
         env:
           E2E_CLERK_PUBLISHABLE_KEY: ${{ secrets.E2E_CLERK_PUBLISHABLE_KEY }}
           E2E_CLERK_SECRET_KEY: ${{ secrets.E2E_CLERK_SECRET_KEY }}
+          E2E_TEST_USER_A_NAME: ${{ secrets.E2E_TEST_USER_A_NAME }}
+          E2E_TEST_USER_B_NAME: ${{ secrets.E2E_TEST_USER_B_NAME }}
           E2E_TEST_USER_A_EMAIL: ${{ secrets.E2E_TEST_USER_A_EMAIL }}
           E2E_TEST_USER_B_EMAIL: ${{ secrets.E2E_TEST_USER_B_EMAIL }}
         run: |
@@ -60,6 +62,8 @@ jobs:
           for name in \
             E2E_CLERK_PUBLISHABLE_KEY \
             E2E_CLERK_SECRET_KEY \
+            E2E_TEST_USER_A_NAME \
+            E2E_TEST_USER_B_NAME \
             E2E_TEST_USER_A_EMAIL \
             E2E_TEST_USER_B_EMAIL
           do
@@ -78,13 +82,6 @@ jobs:
         working-directory: backend
       - run: npm run db:push
         working-directory: backend
-      - name: Restore Clerk test storage states
-        env:
-          E2E_AUTH_STATE_A_JSON: ${{ secrets.E2E_AUTH_STATE_A_JSON }}
-          E2E_AUTH_STATE_B_JSON: ${{ secrets.E2E_AUTH_STATE_B_JSON }}
-        run: |
-          if [ -n "$E2E_AUTH_STATE_A_JSON" ]; then echo "$E2E_AUTH_STATE_A_JSON" > backend/tests/e2e/test-data/auth-a.json; fi
-          if [ -n "$E2E_AUTH_STATE_B_JSON" ]; then echo "$E2E_AUTH_STATE_B_JSON" > backend/tests/e2e/test-data/auth-b.json; fi
       - run: npx playwright install --with-deps chromium firefox webkit
         working-directory: backend
       - run: npm run test:e2e
