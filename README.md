@@ -1,8 +1,6 @@
-# Chat App
-
 🌐 **Live Demo:** https://chat-app-ebon-theta-65.vercel.app
 
-## Description
+**Description**
 
 **Chat App** is a modern real-time messaging application that enables users to communicate through private and group conversations in a secure and intuitive environment. Designed with a clean and responsive user interface, the application provides seamless messaging, user authentication, notifications, and conversation management across desktop and mobile browser. The application delivers a fast and engaging real-time communication experience.
 
@@ -62,6 +60,7 @@
 
 ### Containerization
 - Docker
+- Docker Compose
 
 ### Deployment
 - Vercel (Frontend)
@@ -69,8 +68,6 @@
 
 ### Monitoring
 - UptimeRobot
-
-## Testing Tools
 
 ### Unit and Integration Testing
 - Vitest

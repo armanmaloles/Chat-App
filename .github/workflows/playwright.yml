@@ -43,12 +43,35 @@ jobs:
       E2E_TEST_USER_A_EMAIL: ${{ secrets.E2E_TEST_USER_A_EMAIL }}
       E2E_TEST_USER_B_EMAIL: ${{ secrets.E2E_TEST_USER_B_EMAIL }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
           cache-dependency-path: backend/package-lock.json
+      - name: Validate required E2E secrets
+        env:
+          E2E_CLERK_PUBLISHABLE_KEY: ${{ secrets.E2E_CLERK_PUBLISHABLE_KEY }}
+          E2E_CLERK_SECRET_KEY: ${{ secrets.E2E_CLERK_SECRET_KEY }}
+          E2E_TEST_USER_A_EMAIL: ${{ secrets.E2E_TEST_USER_A_EMAIL }}
+          E2E_TEST_USER_B_EMAIL: ${{ secrets.E2E_TEST_USER_B_EMAIL }}
+        run: |
+          missing=false
+          for name in \
+            E2E_CLERK_PUBLISHABLE_KEY \
+            E2E_CLERK_SECRET_KEY \
+            E2E_TEST_USER_A_EMAIL \
+            E2E_TEST_USER_B_EMAIL
+          do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not configured"
+              missing=true
+            fi
+          done
+          if [ "$missing" = true ]; then
+            echo "::error::Add the missing repository secrets, then rerun the workflow."
+            exit 1
+          fi
       - run: npm ci
         working-directory: frontend
       - run: npm ci
@@ -66,7 +89,7 @@ jobs:
         working-directory: backend
       - run: npm run test:e2e
         working-directory: backend
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: ${{ !cancelled() }}
         with:
           name: playwright-report
