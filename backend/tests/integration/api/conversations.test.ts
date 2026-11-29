@@ -13,6 +13,30 @@ describe("conversations API", () => {
     app = await loadApp();
   });
 
+  it("rejects malformed conversation bodies and route parameters", async () => {
+    const invalidBody = await request(app).post("/api/conversations").send({
+      createdBy: "api-test-user",
+      isGroup: "yes",
+    });
+    const invalidParams = await request(app).get("/api/conversations/not-a-uuid");
+
+    expect(invalidBody.status).toBe(400);
+    expect(invalidBody.body.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: "body.isGroup" })]),
+    );
+    expect(invalidParams.status).toBe(400);
+    expect(invalidParams.body.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: "params.conversationId" }),
+      ]),
+    );
+
+    const forbiddenCreator = await request(app)
+      .post("/api/conversations")
+      .send({ createdBy: "another-user", isGroup: true });
+    expect(forbiddenCreator.status).toBe(403);
+  });
+
   it("creates a conversation", async () => {
     await db.insert(users).values({
       id: "api-test-user",

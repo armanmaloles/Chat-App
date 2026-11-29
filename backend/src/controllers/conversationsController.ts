@@ -5,10 +5,23 @@ import {
   getUserConversations,
 } from "../db/queries";
 import { isUserActive } from "./usersController";
+import type { CreateConversationInput } from "../schemas/conversations.schema";
+
+type ClerkRequest = Request & {
+  auth?: {
+    userId?: string | null;
+  };
+};
 
 export const createConversationHandler = async (req: Request, res: Response) => {
   try {
-    const conversation = await createConversation(req.body);
+    const body = req.body as CreateConversationInput;
+    const authenticatedUserId = (req as ClerkRequest).auth?.userId;
+    if (authenticatedUserId && body.createdBy !== authenticatedUserId) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+
+    const conversation = await createConversation(body);
     res.status(201).json(conversation);
   } catch (error) {
     console.error("Create conversation error:", error);

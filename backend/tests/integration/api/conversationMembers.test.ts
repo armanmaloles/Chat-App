@@ -7,9 +7,30 @@ import { conversationMembers, conversations, users } from "../../../src/db/schem
 
 describe("conversation members API", () => {
   let app: Express;
+  const conversationId = "123e4567-e89b-42d3-a456-426614174000";
 
   beforeAll(async () => {
     app = await loadApp();
+  });
+
+  it("rejects invalid member payloads and conversation identifiers", async () => {
+    const invalidBody = await request(app)
+      .post(`/api/conversations/${conversationId}/members`)
+      .send({ userId: 7 });
+    const invalidParams = await request(app).get(
+      "/api/conversations/not-a-uuid/members",
+    );
+
+    expect(invalidBody.status).toBe(400);
+    expect(invalidBody.body.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: "body.userId" })]),
+    );
+    expect(invalidParams.status).toBe(400);
+    expect(invalidParams.body.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: "params.conversationId" }),
+      ]),
+    );
   });
 
   it("lists members", async () => {

@@ -6,14 +6,32 @@ import {
   getConversationMessagesHandler,
   getMessageHandler,
 } from "../controllers/messagesController";
+import { validate } from "../middleware/validate";
+import {
+  conversationMessagesParamsSchema,
+  conversationMessagesQuerySchema,
+  createMessageSchema,
+  messageIdParamsSchema,
+} from "../schemas/messages.schema";
 
 const router = express.Router();
 
 router.use(requireAuth);
 
-router.post("/conversations/:conversationId/messages", createMessageHandler);
-router.get("/messages/:messageId", getMessageHandler);
-router.get("/conversations/:conversationId/messages", getConversationMessagesHandler);
-router.delete("/messages/:messageId", deleteMessageHandler);
+router.post(
+  "/conversations/:conversationId/messages",
+  validate({ params: conversationMessagesParamsSchema, body: createMessageSchema }),
+  createMessageHandler,
+);
+router.get("/messages/:messageId", validate({ params: messageIdParamsSchema }), getMessageHandler);
+router.get(
+  "/conversations/:conversationId/messages",
+  validate({
+    params: conversationMessagesParamsSchema,
+    query: conversationMessagesQuerySchema,
+  }),
+  getConversationMessagesHandler,
+);
+router.delete("/messages/:messageId", validate({ params: messageIdParamsSchema }), deleteMessageHandler);
 
 export default router;

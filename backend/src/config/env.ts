@@ -1,15 +1,30 @@
 import dotenv from "dotenv";
+import { z } from "zod";
 
 dotenv.config({ quiet: true });
 
-export const ENV = {
-    PORT: process.env.PORT,
-    DATABASE_URL: process.env.DATABASE_URL,
-    NODE_ENV: process.env.NODE_ENV,
-    CLERK_PUBLISHABLE_KEY: process.env.CLERK_PUBLISHABLE_KEY,
-    CLERK_SECRET_KEY: process.env.CLERK_SECRET_KEY,
-    CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME,
-    CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY,
-    CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET,
-    FRONTEND_URL: process.env.FRONTEND_URL,
+export const envSchema = z.object({
+  PORT: z
+    .string()
+    .regex(/^\d+$/, "PORT must be a whole number")
+    .refine((value) => Number(value) <= 65535, "PORT must be at most 65535")
+    .optional(),
+  DATABASE_URL: z.string().url().optional(),
+  NODE_ENV: z.string().optional(),
+  CLERK_PUBLISHABLE_KEY: z.string().optional(),
+  CLERK_SECRET_KEY: z.string().optional(),
+  CLOUDINARY_CLOUD_NAME: z.string().optional(),
+  CLOUDINARY_API_KEY: z.string().optional(),
+  CLOUDINARY_API_SECRET: z.string().optional(),
+  FRONTEND_URL: z.string().url().optional(),
+});
+
+const parsedEnv = envSchema.safeParse(process.env);
+if (!parsedEnv.success) {
+  const details = parsedEnv.error.issues
+    .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+    .join("; ");
+  throw new Error(`Invalid environment variables: ${details}`);
 }
+
+export const ENV = parsedEnv.data;

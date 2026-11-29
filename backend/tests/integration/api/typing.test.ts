@@ -7,9 +7,30 @@ import { conversations, users } from "../../../src/db/schema";
 
 describe("typing API", () => {
   let app: Express;
+  const conversationId = "123e4567-e89b-42d3-a456-426614174000";
 
   beforeAll(async () => {
     app = await loadApp();
+  });
+
+  it("rejects invalid typing payloads and route identifiers", async () => {
+    const invalidBody = await request(app)
+      .post(`/api/conversations/${conversationId}/typing`)
+      .send({ isTyping: "yes" });
+    const invalidParams = await request(app).get(
+      "/api/conversations/not-a-uuid/typing",
+    );
+
+    expect(invalidBody.status).toBe(400);
+    expect(invalidBody.body.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: "body.isTyping" })]),
+    );
+    expect(invalidParams.status).toBe(400);
+    expect(invalidParams.body.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: "params.conversationId" }),
+      ]),
+    );
   });
 
   it("sets, reads, and clears typing status", async () => {

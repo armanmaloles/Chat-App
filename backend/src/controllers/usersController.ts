@@ -1,5 +1,16 @@
 import type { Request, Response } from "express";
 import { createUser, getAllUsers, getUserById, updateUser, upsertUser, deleteUser } from "../db/queries";
+import type {
+  CreateUserInput,
+  UpdateUserInput,
+  UpsertUserInput,
+} from "../schemas/users.schema";
+
+type ClerkRequest = Request & {
+  auth?: {
+    userId?: string | null;
+  };
+};
 
 const activeStatuses = new Map<string, number>();
 const ACTIVE_TIMEOUT_MS = 15000; // Reduced from 30000 - users considered inactive after 15 seconds
@@ -22,7 +33,13 @@ const formatUserWithActive = (user: any) => ({
 
 export const createUserHandler = async (req: Request, res: Response) => {
   try {
-    const user = await createUser(req.body);
+    const body = req.body as CreateUserInput;
+    const authenticatedUserId = (req as ClerkRequest).auth?.userId;
+    if (authenticatedUserId && body.id !== authenticatedUserId) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+
+    const user = await createUser(body);
     res.status(201).json(user);
   } catch (error) {
     console.error("Create user error:", error);
@@ -40,8 +57,14 @@ export const upsertUserHandler = async (req: Request, res: Response) => {
     return res.status(400).json({ error: "User ID, email, and name are required" });
   }
 
+  const body = req.body as UpsertUserInput;
+  const authenticatedUserId = (req as ClerkRequest).auth?.userId;
+  if (authenticatedUserId && body.id !== authenticatedUserId) {
+    return res.status(403).json({ error: "Forbidden" });
+  }
+
   try {
-    const user = await upsertUser(req.body);
+    const user = await upsertUser(body);
     res.status(200).json(user);
   } catch (error) {
     console.error("Upsert user error:", error);
@@ -113,7 +136,7 @@ export const getUserHandler = async (req: Request, res: Response) => {
 export const updateUserHandler = async (req: Request, res: Response) => {
   try {
     const userId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const user = await updateUser(userId, req.body);
+    const user = await updateUser(userId, req.body as UpdateUserInput);
 
     if (!user) {
       return res.status(404).json({ error: "User not found" });

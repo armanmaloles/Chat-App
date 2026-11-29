@@ -50,9 +50,33 @@ describe("users API", () => {
     const response = await request(app).post("/api/users/upsert");
 
     expect(response.status).toBe(400);
-    expect(response.body).toEqual({
-      error: "User ID, email, and name are required",
+    expect(response.body.error).toBe("Validation failed");
+    expect(response.body.details).toEqual([
+      expect.objectContaining({ path: "body", code: "invalid_type" }),
+    ]);
+  });
+
+  it("rejects attempts to set protected user fields", async () => {
+    const response = await request(app).post("/api/users").send({
+      id: "api-test-user",
+      email: "test@example.com",
+      name: "Test User",
+      isDeleted: true,
     });
+
+    expect(response.status).toBe(400);
+    expect(response.body.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: "body.isDeleted" }),
+      ]),
+    );
+
+    const mismatchedIdentity = await request(app).post("/api/users/upsert").send({
+      id: "another-user",
+      email: "test@example.com",
+      name: "Test User",
+    });
+    expect(mismatchedIdentity.status).toBe(403);
   });
 
   it("sets and clears the active user status", async () => {

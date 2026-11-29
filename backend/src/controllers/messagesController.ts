@@ -8,6 +8,12 @@ import {
 import { getIo } from "../socket";
 import { v2 as cloudinary } from "cloudinary";
 import { ENV } from "../config/env";
+import {
+  allowedMimeTypes,
+  MAX_ATTACHMENT_SIZE,
+  type AttachmentInput,
+  type CreateMessageInput,
+} from "../schemas/messages.schema";
 
 type ClerkRequest = Request & {
   auth?: {
@@ -15,43 +21,7 @@ type ClerkRequest = Request & {
   };
 };
 
-type AttachmentPayload = {
-  dataUrl?: string;
-  fileName?: string;
-  mimeType?: string;
-  fileSize?: number;
-  kind?: string;
-};
-
-type MessagePayload = {
-  senderId: string;
-  content?: string;
-  attachment?: AttachmentPayload;
-  attachments?: AttachmentPayload[];
-};
-
-const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024;
-const allowedMimeTypes = [
-  "image/png",
-  "image/jpeg",
-  "image/jpg",
-  "image/gif",
-  "image/webp",
-  "image/svg+xml",
-  "video/mp4",
-  "video/webm",
-  "video/quicktime",
-  "application/pdf",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.ms-powerpoint",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  "text/csv",
-];
-
-const uploadAttachment = async (attachment: AttachmentPayload) => {
+const uploadAttachment = async (attachment: AttachmentInput) => {
   const mimeType = attachment.mimeType ?? "";
   if (!allowedMimeTypes.includes(mimeType)) {
     throw new Error("Unsupported file type");
@@ -83,7 +53,7 @@ const uploadAttachment = async (attachment: AttachmentPayload) => {
     api_secret: ENV.CLOUDINARY_API_SECRET,
   });
 
-  const result = await cloudinary.uploader.upload(attachment.dataUrl!, {
+  const result = await cloudinary.uploader.upload(attachment.dataUrl, {
     resource_type: "auto",
     folder: "chat-app/messages",
     use_filename: true,
@@ -112,7 +82,7 @@ export const createMessageHandler = async (req: Request, res: Response) => {
       ? req.params.conversationId[0]
       : req.params.conversationId;
 
-    const body = req.body as MessagePayload;
+    const body = req.body as CreateMessageInput;
     const userId = (req as ClerkRequest).auth?.userId;
 
     if (!userId) {

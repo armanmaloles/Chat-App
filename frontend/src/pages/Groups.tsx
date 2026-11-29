@@ -1,12 +1,18 @@
 import { useEffect, useState } from "react";
 import { useAuth, useUser } from "@clerk/clerk-react";
 import { Link, useLocation } from "react-router-dom";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
 import {
   getUserConversations,
   getUsers,
   createConversation,
   addConversationMember,
 } from "../lib/api";
+import {
+  groupCreationSchema,
+  type GroupCreationInput,
+} from "../schemas/group.schema";
   
 type ConversationItem = {
   conversation: {
@@ -50,7 +56,6 @@ const Groups = () => {
 
   const [groups, setGroups] = useState<ConversationItem[]>([]);
   const [availableUsers, setAvailableUsers] = useState<AvailableUser[]>([]);
-  const [name, setName] = useState("");
   const [groupSearch, setGroupSearch] = useState("");
   const [memberSearch, setMemberSearch] = useState("");
   const [selected, setSelected] = useState<Record<string, boolean>>({});
@@ -73,6 +78,16 @@ const Groups = () => {
   const [toast, setToast] = useState<{ message: string; visible: boolean }>({
     message: "",
     visible: false,
+  });
+  const {
+    register,
+    setValue,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<GroupCreationInput>({
+    resolver: zodResolver(groupCreationSchema),
+    defaultValues: { name: "", memberIds: [] },
   });
 
   useEffect(() => {
@@ -214,30 +229,28 @@ const Groups = () => {
   }, []);
 
   const toggle = (id: string) => {
-    setSelected((s) => ({ ...s, [id]: !s[id] }));
+    const updated = { ...selected, [id]: !selected[id] };
+    setSelected(updated);
+    setValue(
+      "memberIds",
+      Object.keys(updated).filter((memberId) => updated[memberId]),
+      { shouldValidate: true },
+    );
   };
 
 
   const closeForm = () => {
     setShowForm(false);
-    setName("");
     setSelected({});
+    reset({ name: "", memberIds: [] });
   };
 
-  const handleCreate = async () => {
+  const handleCreate = async ({ name, memberIds }: GroupCreationInput) => {
     if (!user?.id) return;
-    const memberIds = Object.keys(selected).filter((k) => selected[k]);
-    if (memberIds.length === 0) {
-      alert("Select at least one member to create a group.");
-      return;
-    }
     setIsCreating(true);
     try {
       const token = await getToken();
-      const convRes = await createConversation(
-        { name: name || null, isGroup: true, createdBy: user.id },
-        token,
-      );
+      const convRes = await createConversation({ name: name || null, isGroup: true, createdBy: user.id }, token);
       const convId = convRes.data.id;
       // add current user and selected members
       await addConversationMember(convId, user.id, token);
@@ -403,7 +416,7 @@ const Groups = () => {
             }}
             onClick={closeForm}
           >
-            <div
+            <form
               role="dialog"
               aria-modal="true"
               aria-label="Create group"
@@ -419,6 +432,7 @@ const Groups = () => {
                 gap: 24,
               }}
               onClick={(e) => e.stopPropagation()}
+              onSubmit={handleSubmit(handleCreate)}
             >
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <h2 style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700, color: "#f8fafc" }}>
@@ -433,8 +447,7 @@ const Groups = () => {
                   </label>
                   <input
                     placeholder="e.g., Team Project"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    {...register("name")}
                     style={{
                       width: "100%",
                       padding: "12px 14px",
@@ -461,6 +474,11 @@ const Groups = () => {
                   <label style={{ fontSize: "0.9rem", fontWeight: 600, color: "#e2e8f0" }}>
                     Add members
                   </label>
+                  {errors.memberIds?.message && (
+                    <span role="alert" style={{ color: "#fca5a5", fontSize: "0.85rem" }}>
+                      {errors.memberIds.message}
+                    </span>
+                  )}
                   <input
                     placeholder="Search by name..."
                     value={memberSearch}
@@ -605,6 +623,7 @@ const Groups = () => {
                 }}
               >
                 <button
+                  type="button"
                   className="button"
                   onClick={closeForm}
                   style={{
@@ -629,8 +648,8 @@ const Groups = () => {
                   Cancel
                 </button>
                 <button
+                  type="submit"
                   className="button"
-                  onClick={handleCreate}
                   disabled={isCreating}
                   style={{
                     background: "linear-gradient(135deg, #2563eb, #1d4ed8)",
@@ -657,8 +676,8 @@ const Groups = () => {
                   {isCreating ? "Creating…" : "Create group"}
                 </button>
               </div>
+            </form>
             </div>
-          </div>
         )}
       </div>
 

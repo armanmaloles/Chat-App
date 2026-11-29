@@ -7,9 +7,47 @@ import { conversations, messages, users } from "../../../src/db/schema";
 
 describe("messages API", () => {
   let app: Express;
+  const conversationId = "123e4567-e89b-42d3-a456-426614174000";
 
   beforeAll(async () => {
     app = await loadApp();
+  });
+
+  it("returns structured validation errors for invalid bodies, params, and queries", async () => {
+    const invalidBody = await request(app)
+      .post("/api/conversations/not-a-uuid/messages")
+      .send({ content: 3 });
+    const invalidQuery = await request(app).get(
+      `/api/conversations/${conversationId}/messages?after=invalid`,
+    );
+    const invalidAttachment = await request(app)
+      .post(`/api/conversations/${conversationId}/messages`)
+      .send({
+        senderId: "api-test-user",
+        attachments: [
+          { dataUrl: "data:text/plain;base64,AA==", mimeType: "text/plain" },
+        ],
+      });
+
+    expect(invalidBody.status).toBe(400);
+    expect(invalidBody.body.error).toBe("Validation failed");
+    expect(invalidBody.body.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: "params.conversationId" }),
+        expect.objectContaining({ path: "body.senderId" }),
+        expect.objectContaining({ path: "body.content" }),
+      ]),
+    );
+    expect(invalidQuery.status).toBe(400);
+    expect(invalidQuery.body.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: "query.after" })]),
+    );
+    expect(invalidAttachment.status).toBe(400);
+    expect(invalidAttachment.body.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: "body.attachments.0.mimeType" }),
+      ]),
+    );
   });
 
   it("creates a message", async () => {

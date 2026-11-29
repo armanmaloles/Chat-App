@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { requireAuth } from "@clerk/express";
 import { getUserById } from "../db/queries";
 import { getIo } from "../socket";
+import type { SetTypingInput } from "../schemas/typing.schema";
 
 type ClerkRequest = Request & {
   auth?: {
@@ -37,10 +38,11 @@ export const setTypingStatusHandler = async (req: Request, res: Response) => {
       : req.params.conversationId;
 
     const authReq = req as ClerkRequest;
-    const isTyping = Boolean(req.body.isTyping);
+    const body = req.body as SetTypingInput;
+    const isTyping = body.isTyping;
     const bodyUserId = Array.isArray(req.body.userId)
       ? req.body.userId[0]
-      : req.body.userId;
+      : body.userId;
     const userId = authReq.auth?.userId || bodyUserId;
 
     if (!conversationId || !userId) {
