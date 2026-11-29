@@ -1,5 +1,5 @@
 import express from "express";
-import { clerkMiddleware, UnauthorizedError } from "@clerk/express";
+import { clerkMiddleware } from "@clerk/express";
 import cors from "cors";
 import { ENV } from "./config/env";
 import healthRoutes from "./routes/healthRoutes";
@@ -17,7 +17,12 @@ export const errorHandler = (
   res: express.Response,
   next: express.NextFunction,
 ) => {
-  if (err instanceof UnauthorizedError) {
+  if (
+    typeof err === "object" &&
+    err !== null &&
+    "status" in err &&
+    err.status === 401
+  ) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 

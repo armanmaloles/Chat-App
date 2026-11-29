@@ -6,10 +6,8 @@ vi.mock("@clerk/express", () => ({
     next(),
   requireAuth: () => (_req: Request, _res: Response, next: NextFunction) =>
     next(),
-  UnauthorizedError: class UnauthorizedError extends Error {},
 }));
 
-import { UnauthorizedError } from "@clerk/express";
 import { errorHandler } from "../../src/app";
 
 describe("application error handler", () => {
@@ -21,7 +19,7 @@ describe("application error handler", () => {
     const next = vi.fn();
 
     errorHandler(
-      new UnauthorizedError(),
+      Object.assign(new Error("Unauthorized"), { status: 401 }),
       {} as Request,
       response,
       next,

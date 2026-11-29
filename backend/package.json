@@ -6,6 +6,14 @@
   "scripts": {
     "dev": "nodemon",
     "build": "tsc",
+    "db:push": "drizzle-kit push",
+    "start": "node dist/src/server.js",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:run": "npm test",
+    "test:unit": "vitest run --config vitest.unit.config.mts",
+    "test:integration": "vitest run --config vitest.integration.config.mts",
+    "test:integration:watch": "vitest --config vitest.integration.config.mts",
+    "test:coverage": "vitest run --coverage --config vitest.coverage.config.mts",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:headed": "playwright test --headed",
@@ -14,15 +22,7 @@
     "test:e2e:webkit": "playwright test --project=webkit",
     "test:e2e:mobile": "playwright test --project=\"Mobile Chrome\" --project=\"Mobile Safari\"",
     "test:e2e:report": "playwright show-report",
-    "test:e2e:auth": "playwright test tests/e2e/auth/auth.spec.ts --project=chromium",
-    "db:push": "drizzle-kit push",
-    "test": "npm run test:unit && npm run test:integration",
-    "test:run": "npm test",
-    "test:unit": "vitest run --config vitest.unit.config.mts",
-    "test:integration": "vitest run --config vitest.integration.config.mts",
-    "test:integration:watch": "vitest --config vitest.integration.config.mts",
-    "test:coverage": "vitest run --coverage --config vitest.coverage.config.mts",
-    "start": "node dist/src/server.js"
+    "test:e2e:auth": "playwright test tests/e2e/auth/auth.spec.ts --project=chromium"
   },
   "keywords": [],
   "author": "",
@@ -33,7 +33,7 @@
     "cloudinary": "^2.11.0",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
-    "drizzle-orm": "^0.44.7",
+    "drizzle-orm": "^0.45.4",
     "express": "^5.2.1",
     "pg": "^8.16.3",
     "playwright": "^1.65.1",
@@ -47,7 +47,7 @@
     "@testcontainers/postgresql": "^12.2.2",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
-    "@types/node": "^20.17.0",
+    "@types/node": "^22.20.7",
     "@types/pg": "^8.15.6",
     "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^5.1.1",
@@ -58,5 +58,15 @@
     "typescript": "^5.4.5",
     "vite": "^8.4.0",
     "vitest": "^5.1.1"
+  },
+  "overrides": {
+    "esbuild": "^0.28.2",
+    "glob": "^14.0.6"
+  },
+  "allowScripts": {
+    "@clerk/shared@3.48.1": true,
+    "esbuild@0.28.2": true,
+    "protobufjs@7.6.6": true,
+    "ssh2@1.17.0": true
   }
 }
