@@ -3,7 +3,7 @@ import request from "supertest";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadApp } from "./fixtures";
 import { db } from "../../../src/db";
-import { conversations, messages, users } from "../../../src/db/schema";
+import { conversationMembers, conversations, messages, users } from "../../../src/db/schema";
 
 describe("messages API", () => {
   let app: Express;
@@ -109,13 +109,22 @@ describe("messages API", () => {
       senderId: "api-test-user",
       content: "Hello",
     });
+    await db.insert(conversationMembers).values({
+      conversationId: conversation.id,
+      userId: "api-test-user",
+    });
 
     const response = await request(app).get(
       `/api/conversations/${conversation.id}/messages`,
     );
 
     expect(response.status).toBe(200);
-    expect(response.body).toHaveLength(1);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.pagination).toEqual(expect.objectContaining({
+      limit: 20,
+      hasMore: false,
+      nextCursor: null,
+    }));
   });
 
   it("deletes a message sent by the authenticated user", async () => {

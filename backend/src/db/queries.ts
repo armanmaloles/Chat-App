@@ -1,5 +1,5 @@
 import { db } from "./index";
-import { eq, and, desc, gt } from "drizzle-orm";
+import { eq, and, desc, gt, lt, or } from "drizzle-orm";
 
 import {
   users,
@@ -239,16 +239,38 @@ export const getMessageById = async (
   });
 };
 
+export const isUserConversationMember = async (
+  conversationId: string,
+  userId: string,
+) => {
+  const member = await db.query.conversationMembers.findFirst({
+    where: and(
+      eq(conversationMembers.conversationId, conversationId),
+      eq(conversationMembers.userId, userId),
+    ),
+  });
+  return Boolean(member);
+};
+
 export const getConversationMessages = async (
   conversationId: string,
+  limit = 20,
+  cursor?: { createdAt: Date; id: string },
   after?: Date,
 ) => {
-  const conditions = after
-    ? and(
-        eq(messages.conversationId, conversationId),
-        gt(messages.createdAt, after),
-      )
-    : eq(messages.conversationId, conversationId);
+  const conditions = and(
+    eq(messages.conversationId, conversationId),
+    after ? gt(messages.createdAt, after) : undefined,
+    cursor
+      ? or(
+          lt(messages.createdAt, cursor.createdAt),
+          and(
+            eq(messages.createdAt, cursor.createdAt),
+            lt(messages.id, cursor.id),
+          ),
+        )
+      : undefined,
+  );
 
   return db.query.messages.findMany({
     where: conditions,
@@ -257,9 +279,11 @@ export const getConversationMessages = async (
       sender: true,
     },
 
-    orderBy: (messages, { asc }) => [
-      asc(messages.createdAt),
+    orderBy: (messages, { desc }) => [
+      desc(messages.createdAt),
+      desc(messages.id),
     ],
+    limit,
   });
 };
 

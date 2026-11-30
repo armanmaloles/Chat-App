@@ -79,6 +79,8 @@ export const conversationMessagesParamsSchema = z
 
 export const conversationMessagesQuerySchema = z
   .object({
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+    cursor: z.string().min(1).optional(),
     after: z
       .string()
       .refine((value) => !Number.isNaN(new Date(value).getTime()), "Expected a valid date")

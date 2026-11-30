@@ -4,6 +4,7 @@ import {
   getConversationMessages,
   getMessageById,
   sendMessage,
+  isUserConversationMember,
 } from "../db/queries";
 import { getIo } from "../socket";
 import { v2 as cloudinary } from "cloudinary";
@@ -19,6 +20,64 @@ type ClerkRequest = Request & {
   auth?: {
     userId?: string | null;
   };
+};
+
+export type MessageCursor = {
+  id: string;
+  createdAt: string;
+};
+
+export const encodeMessageCursor = (message: MessageCursor): string => {
+  const payload = JSON.stringify({
+    id: message.id,
+    createdAt: message.createdAt,
+  });
+  return Buffer.from(payload, "utf8")
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+};
+
+export const decodeMessageCursor = (
+  cursor: string,
+): { id: string; createdAt: Date } => {
+  if (!cursor) {
+    throw new Error("Invalid cursor");
+  }
+
+  try {
+    const base64 = cursor.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    const decoded = JSON.parse(
+      Buffer.from(padded, "base64").toString("utf8"),
+    ) as unknown;
+
+    if (!decoded || typeof decoded !== "object") {
+      throw new Error("Invalid cursor");
+    }
+
+    const payload = decoded as Record<string, unknown>;
+    if (
+      typeof payload.id !== "string" ||
+      typeof payload.createdAt !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.id)
+    ) {
+      throw new Error("Invalid cursor");
+    }
+
+    const timestamp = new Date(payload.createdAt);
+    if (
+      Number.isNaN(timestamp.getTime()) ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(payload.createdAt)
+    ) {
+      throw new Error("Invalid cursor");
+    }
+
+    return { id: payload.id, createdAt: timestamp };
+  } catch {
+    throw new Error("Invalid cursor");
+  }
 };
 
 const uploadAttachment = async (attachment: AttachmentInput) => {
@@ -177,10 +236,69 @@ export const getConversationMessagesHandler = async (req: Request, res: Response
     const conversationId = Array.isArray(req.params.conversationId)
       ? req.params.conversationId[0]
       : req.params.conversationId;
+    const userId = (req as ClerkRequest).auth?.userId;
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const isMember = await isUserConversationMember(conversationId, userId);
+    if (!isMember) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+
+    const limitValue = typeof req.query.limit === "number"
+      ? req.query.limit
+      : typeof req.query.limit === "string"
+        ? Number(req.query.limit)
+        : 20;
+    const limit = Number.isInteger(limitValue)
+      ? Math.min(100, Math.max(1, limitValue))
+      : 20;
+
+    const cursorParam =
+      typeof req.query.cursor === "string" ? req.query.cursor : undefined;
+    let cursor:
+      | { id: string; createdAt: Date }
+      | undefined;
+    if (cursorParam) {
+      try {
+        cursor = decodeMessageCursor(cursorParam);
+      } catch {
+        return res.status(400).json({ error: "Invalid cursor" });
+      }
+    }
+
     const afterParam = typeof req.query.after === "string" ? req.query.after : undefined;
     const afterDate = afterParam ? new Date(afterParam) : undefined;
-    const messages = await getConversationMessages(conversationId, afterDate);
-    return res.status(200).json(messages);
+    if (afterParam && (!afterDate || Number.isNaN(afterDate.getTime()))) {
+      return res.status(400).json({ error: "Invalid after timestamp" });
+    }
+
+    const messages = await getConversationMessages(
+      conversationId,
+      limit + 1,
+      cursor,
+      afterDate,
+    );
+    const hasMore = messages.length > limit;
+    const page = messages.slice(0, limit);
+    const lastMessage = page[page.length - 1];
+    const nextCursor = hasMore && lastMessage
+      ? encodeMessageCursor({
+          id: lastMessage.id,
+          createdAt: lastMessage.createdAt.toISOString(),
+        })
+      : null;
+
+    return res.status(200).json({
+      success: true,
+      data: page,
+      pagination: {
+        limit,
+        hasMore,
+        nextCursor,
+      },
+    });
   } catch (error) {
     console.error("Get conversation messages error:", error);
     return res.status(500).json({ error: "Failed to fetch messages" });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ChatWindow from "./ChatWindow";
 import { renderWithRouter } from "../test/test-utils";
@@ -10,10 +10,11 @@ const apiMocks = vi.hoisted(() => ({
   sendMessage: vi.fn(),
   deleteMessage: vi.fn(),
   setTypingStatus: vi.fn(),
+  getToken: vi.fn(async () => "token"),
 }));
 
 vi.mock("@clerk/clerk-react", () => ({
-  useAuth: () => ({ getToken: vi.fn(async () => "token") }),
+  useAuth: () => ({ getToken: apiMocks.getToken }),
   useUser: () => ({ user: { id: "me", fullName: "Me", imageUrl: null } }),
 }));
 
@@ -127,5 +128,43 @@ describe("ChatWindow", () => {
   it("shows no input until a conversation loads", () => {
     renderWithRouter(<ChatWindow />);
     expect(screen.queryByPlaceholderText("Type a message...")).not.toBeInTheDocument();
+  });
+
+  it("loads older messages when scrolled to the top", async () => {
+    apiMocks.getConversationMessages
+      .mockResolvedValueOnce({
+        data: {
+          data: [
+            { id: "2", content: "Newer", sender: { id: "other", name: "Ada" }, createdAt: "2024-01-01T12:02:00Z" },
+            { id: "1", content: "Older", sender: { id: "other", name: "Ada" }, createdAt: "2024-01-01T12:01:00Z" },
+          ],
+          pagination: { limit: 20, hasMore: true, nextCursor: "next-cursor" },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          data: [
+            { id: "0", content: "Oldest", sender: { id: "other", name: "Ada" }, createdAt: "2024-01-01T12:00:00Z" },
+          ],
+          pagination: { limit: 20, hasMore: false, nextCursor: null },
+        },
+      });
+
+    renderWithRouter(<ChatWindow conversationId="conversation-scroll" />);
+    expect(await screen.findByText("Older")).toBeInTheDocument();
+    const container = document.querySelector(".chat-window__messages");
+    expect(container).not.toBeNull();
+    Object.defineProperty(container, "scrollTop", { value: 0, writable: true });
+    Object.defineProperty(container, "scrollHeight", { value: 100, configurable: true });
+    fireEvent.scroll(container as Element);
+
+    await waitFor(() => {
+      expect(apiMocks.getConversationMessages).toHaveBeenCalledWith(
+        "conversation-scroll",
+        "token",
+        { limit: 20, cursor: "next-cursor" },
+      );
+    });
+    expect(await screen.findByText("Oldest")).toBeInTheDocument();
   });
 });

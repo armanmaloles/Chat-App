@@ -11,6 +11,7 @@ import {
   getConversationMessages,
   getMessageById,
   sendMessage,
+  isUserConversationMember,
 } from "../../src/db/queries";
 import { getIo } from "../../src/socket";
 import { v2 as cloudinary } from "cloudinary";
@@ -26,6 +27,7 @@ vi.mock("../../src/db/queries", () => ({
   getConversationMessages: vi.fn(),
   getMessageById: vi.fn(),
   sendMessage: vi.fn(),
+  isUserConversationMember: vi.fn(),
 }));
 
 vi.mock("../../src/socket", () => ({
@@ -54,6 +56,7 @@ const createResponse = () =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(isUserConversationMember).mockResolvedValue(true);
   Object.assign(cloudinaryEnv, {
     CLOUDINARY_CLOUD_NAME: undefined,
     CLOUDINARY_API_KEY: undefined,
@@ -445,16 +448,23 @@ describe("message retrieval and deletion handlers", () => {
       createRequest({
         params: { conversationId: ["conversation-1"] },
         query: { after },
+        auth: { userId: "user-1" },
       }),
       response,
     );
 
     expect(getConversationMessages).toHaveBeenCalledWith(
       "conversation-1",
+      21,
+      undefined,
       new Date(after),
     );
     expect(response.status).toHaveBeenCalledWith(200);
-    expect(response.json).toHaveBeenCalledWith(messages);
+    expect(response.json).toHaveBeenCalledWith(expect.objectContaining({
+      success: true,
+      data: messages,
+      pagination: expect.objectContaining({ limit: 20, hasMore: false }),
+    }));
   });
 
   it("returns 500 when conversation message lookup fails", async () => {
@@ -468,11 +478,12 @@ describe("message retrieval and deletion handlers", () => {
       createRequest({
         params: { conversationId: "conversation-1" },
         query: { after: ["not-a-string"] },
+        auth: { userId: "user-1" },
       }),
       response,
     );
 
-    expect(getConversationMessages).toHaveBeenCalledWith("conversation-1", undefined);
+    expect(getConversationMessages).toHaveBeenCalledWith("conversation-1", 21, undefined, undefined);
     expect(response.status).toHaveBeenCalledWith(500);
   });
 

@@ -123,11 +123,31 @@ export const updateConversationMemberSettings = async (
 export const getConversationMessages = async (
   conversationId: string,
   token?: string | null,
-  after?: string | Date,
-) =>
-  apiClient.get(`/conversations/${conversationId}/messages${after ? `?after=${encodeURIComponent(typeof after === "string" ? after : after.toISOString())}` : ""}`, {
-    headers: getAuthHeaders(token),
-  });
+  options?: string | Date | { limit?: number; cursor?: string | null; after?: string | Date },
+) => {
+  const normalized =
+    options && typeof options === "object" && !(options instanceof Date)
+      ? options
+      : options
+        ? { after: options }
+        : {};
+  const params = new URLSearchParams();
+  if (normalized.limit) params.set("limit", String(normalized.limit));
+  if (normalized.cursor) params.set("cursor", normalized.cursor);
+  if (normalized.after) {
+    params.set(
+      "after",
+      typeof normalized.after === "string"
+        ? normalized.after
+        : normalized.after.toISOString(),
+    );
+  }
+  const query = params.toString();
+  return apiClient.get(
+    `/conversations/${conversationId}/messages${query ? `?${query}` : ""}`,
+    { headers: getAuthHeaders(token) },
+  );
+};
 
 export const setTypingStatus = async (
   conversationId: string,

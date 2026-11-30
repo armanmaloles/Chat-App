@@ -5,6 +5,7 @@ import {
   uuid,
   boolean,
   primaryKey,
+  index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
@@ -121,7 +122,13 @@ export const messages = pgTable("messages", {
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date()),
-});
+}, (table) => [
+  index("idx_messages_conversation_created_id").on(
+    table.conversationId,
+    table.createdAt.desc(),
+    table.id.desc(),
+  ),
+]);
 
 // RELATIONS
 // USERS

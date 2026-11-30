@@ -138,8 +138,13 @@ const ChatWindow = ({
   const [pendingAttachmentsByConversation, setPendingAttachmentsByConversation] = useState<Record<string, MessageAttachment[]>>({});
   const [isSending, setIsSending] = useState(false);
   const [isConversationLoaded, setIsConversationLoaded] = useState(false);
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [nextMessageCursor, setNextMessageCursor] = useState<string | null>(null);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const [typingUsers, setTypingUsers] = useState<Array<{ userId: string; userName: string }>>([]);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const isLoadingOlderRef = useRef(false);
   const typingDebounceRef = useRef<number | null>(null);
   const { getToken } = useAuth();
   const { user } = useUser();
@@ -205,16 +210,32 @@ const ChatWindow = ({
         setIsConversationLoaded(false);
         return;
       }
+      setHasMoreMessages(false);
+      setNextMessageCursor(null);
+      setIsLoadingOlder(false);
+      isLoadingOlderRef.current = false;
 
       try {
         const token = await getToken();
         const messagesResponse = await getConversationMessages(
           conversationId,
           token,
+          { limit: 20 },
         );
 
+        const responseData = messagesResponse.data as
+          | BackendMessage[]
+          | { data?: BackendMessage[]; pagination?: { hasMore?: boolean; nextCursor?: string | null } };
+        const rawMessages = Array.isArray(responseData)
+          ? responseData
+          : responseData.data ?? [];
+        const pagination = !Array.isArray(responseData)
+          ? responseData.pagination
+          : undefined;
+
         setMessages(
-          messagesResponse.data
+          [...rawMessages]
+            .reverse()
             .map((message: BackendMessage) => {
               const parsedContent = parseMessagePayload(message.content);
               return {
@@ -235,6 +256,8 @@ const ChatWindow = ({
             })
             .filter((msg: ChatMessage, index: number, self: ChatMessage[]) => index === self.findIndex((m) => m.id === msg.id)),
         );
+        setHasMoreMessages(pagination?.hasMore ?? false);
+        setNextMessageCursor(pagination?.nextCursor ?? null);
 
         try {
           const typingResponse = await getTypingStatus(conversationId, token);
@@ -258,22 +281,7 @@ const ChatWindow = ({
     };
 
     void loadMessages();
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void loadMessages();
-      }
-    }, 5000);
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        void loadMessages();
-      }
-    };
-
-    window.addEventListener("visibilitychange", handleVisibilityChange);
-
     return () => {
-      window.clearInterval(intervalId);
-      window.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [conversationId, getToken, user?.id]);
 
@@ -341,15 +349,89 @@ const ChatWindow = ({
     };
   }, [conversationId]);
 
+  const loadOlderMessages = useCallback(async () => {
+    if (
+      !conversationId ||
+      !hasMoreMessages ||
+      !nextMessageCursor ||
+      isLoadingOlderRef.current
+    ) {
+      return;
+    }
+
+    isLoadingOlderRef.current = true;
+    setIsLoadingOlder(true);
+    const container = messagesContainerRef.current;
+    const previousHeight = container?.scrollHeight ?? 0;
+
+    try {
+      const token = await getToken();
+      const response = await getConversationMessages(
+        conversationId,
+        token,
+        { limit: 20, cursor: nextMessageCursor },
+      );
+      const rawMessages = (response.data as {
+        data?: BackendMessage[];
+        pagination?: { hasMore?: boolean; nextCursor?: string | null };
+      }).data ?? [];
+      const pagination = (response.data as {
+        pagination?: { hasMore?: boolean; nextCursor?: string | null };
+      }).pagination;
+      const olderMessages = [...rawMessages]
+        .reverse()
+        .map((message: BackendMessage) => {
+          const parsedContent = parseMessagePayload(message.content);
+          return {
+            id: message.id,
+            author:
+              message.sender?.id === user?.id
+                ? "You"
+                : message.sender?.name || "Unknown",
+            content: parsedContent.text,
+            senderId: message.sender?.id || "",
+            avatarUrl: message.sender?.imageUrl ?? null,
+            attachments: parsedContent.attachments,
+            createdAt: message.createdAt,
+            deleted: parsedContent.deleted,
+            deletedByName: parsedContent.deletedByName,
+            isSystemMessage: isSystemMessageContent(parsedContent.text),
+          };
+        });
+
+      setMessages((current) => {
+        const existingIds = new Set(current.map((message) => message.id));
+        return [
+          ...olderMessages.filter((message) => !existingIds.has(message.id)),
+          ...current,
+        ];
+      });
+      setHasMoreMessages(pagination?.hasMore ?? false);
+      setNextMessageCursor(pagination?.nextCursor ?? null);
+
+      requestAnimationFrame(() => {
+        if (container) {
+          const heightDifference = container.scrollHeight - previousHeight;
+          container.scrollTop += heightDifference;
+        }
+      });
+    } catch (error) {
+      console.error("Failed to load older messages", error);
+    } finally {
+      isLoadingOlderRef.current = false;
+      setIsLoadingOlder(false);
+    }
+  }, [
+    conversationId,
+    getToken,
+    hasMoreMessages,
+    nextMessageCursor,
+    user?.id,
+  ]);
+
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   };
-
-  useEffect(() => {
-    if (messages.length > 0) {
-      scrollToBottom();
-    }
-  }, [messages.length]);
 
   useEffect(() => {
     if (conversationId) {
@@ -596,7 +678,20 @@ const ChatWindow = ({
 
   return (
     <section className={`chat-window ${hasAttachments ? "has-attachments" : ""}`}>
-      <div className="chat-window__messages">
+      <div
+        ref={messagesContainerRef}
+        className="chat-window__messages"
+        onScroll={(event) => {
+          if (event.currentTarget.scrollTop <= 40) {
+            void loadOlderMessages();
+          }
+        }}
+      >
+        {isLoadingOlder && (
+          <div className="chat-window__loading-older" role="status">
+            Loading older messages…
+          </div>
+        )}
         {messages.length === 0 ? (
           <div className="chat-window__empty">
             <div className="chat-window__empty-icon">💬</div>
