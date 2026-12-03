@@ -16,7 +16,7 @@ import { conversationIdParamsSchema } from "../schemas/conversations.schema";
 
 const router = express.Router();
 
-router.use(requireAuth);
+router.use(requireAuth());
 
 router.get(
   "/conversations/:conversationId/members",

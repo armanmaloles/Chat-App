@@ -460,20 +460,20 @@
   place-items: center;
   font-size: 1rem;
   border: 1px solid #141414;
+  overflow: visible;
 }
 
-/* Ensure unread badge is visible and positioned correctly in collapsed groups view */
 .app-content--conversation-collapsed .page--groups .conversation-list__badge--avatar,
 .page--groups.page--groups--collapsed .conversation-list__badge--avatar {
   display: block;
-  top: -3px;
-  right: -3px;
-  width: 10px;
-  height: 10px;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: #2563eb;
-  border: 2px solid #0f172a;
-  box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.45);
+  background: #3b82f6;
+  border: 2px solid #111827;
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.65);
   z-index: 3;
 }
 
@@ -656,6 +656,53 @@
   background: #8a8a8a;
 }
 
+.page--conversation-list .conversation-list__scroll-wrapper {
+  --chat-list-row-height: 76px;
+  --chat-list-row-gap: 4px;
+  min-height: 0;
+  max-height: calc(6 * var(--chat-list-row-height) + 5 * var(--chat-list-row-gap));
+}
+
+.page--conversation-list .conversation-list__item {
+  padding: 12px 14px;
+}
+
+.page--conversation-list .conversation-list__avatar {
+  width: 50px;
+  height: 50px;
+  min-width: 50px;
+}
+
+.page--conversation-list .conversation-list--scroll {
+  gap: var(--chat-list-row-gap);
+  max-height: calc(6 * var(--chat-list-row-height) + 5 * var(--chat-list-row-gap));
+  padding-bottom: 0;
+}
+
+@media (max-width: 767px) {
+  .page--conversation-list .conversation-list__scroll-wrapper {
+    --chat-list-row-height: 72px;
+    --chat-list-row-gap: 3px;
+    height: auto !important;
+    max-height: calc(6 * var(--chat-list-row-height) + 5 * var(--chat-list-row-gap)) !important;
+    overflow: hidden !important;
+  }
+
+  .page--conversation-list .conversation-list__item {
+    padding: 10px 12px;
+  }
+}
+
+@media (max-width: 414px) {
+  .page--conversation-list .conversation-list__scroll-wrapper {
+    --chat-list-row-height: 70px;
+  }
+
+  .page--conversation-list .conversation-list__item {
+    padding: 9px 11px;
+  }
+}
+
 .conversation-list__item {
   display: flex;
   align-items: center;
@@ -799,4 +846,12 @@
   border-radius: 50%;
   background: #2563eb;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+@media (max-width: 2767px) {
+  .page--groups .conversation-list__scroll-wrapper {
+    height: max(0px, calc(100dvh - 280px)) !important;
+    max-height: max(0px, calc(100dvh - 295px)) !important;
+    overflow: hidden !important;
+  }
 }

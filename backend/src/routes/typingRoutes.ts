@@ -9,7 +9,7 @@ import { setTypingSchema, typingParamsSchema } from "../schemas/typing.schema";
 
 const router = express.Router();
 
-router.use(requireAuth);
+router.use(requireAuth());
 router.post(
   "/conversations/:conversationId/typing",
   validate({ params: typingParamsSchema, body: setTypingSchema }),

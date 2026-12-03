@@ -16,7 +16,7 @@ import {
 
 const router = express.Router();
 
-router.use(requireAuth);
+router.use(requireAuth());
 
 router.post(
   "/conversations/:conversationId/messages",

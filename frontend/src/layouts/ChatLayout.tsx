@@ -60,6 +60,10 @@ type IncomingSocketMessage = {
   content?: string;
 };
 
+type ConversationMessagesPayload =
+  | ConversationMessage[]
+  | { data: ConversationMessage[] };
+
 type Conversation = {
   id: string;
   name?: string | null;
@@ -72,6 +76,10 @@ type UserConversationItem = {
   conversation: Conversation;
   notificationsEnabled: boolean;
 };
+
+const unwrapConversationMessages = (
+  payload: ConversationMessagesPayload,
+): ConversationMessage[] => (Array.isArray(payload) ? payload : payload.data);
 
 function NotificationBell() {
   const { getToken } = useAuth();
@@ -177,11 +185,14 @@ function NotificationBell() {
             if (!conversationId) return null;
 
             const lastReadDate = getLastReadDate(conversationId);
-            const unreadMessages = ((await getConversationMessages(
+            const messagesResponse = await getConversationMessages(
               conversationId,
               token,
               lastReadDate,
-            )).data as ConversationMessage[]).filter(
+            );
+            const unreadMessages = unwrapConversationMessages(
+              messagesResponse.data as ConversationMessagesPayload,
+            ).filter(
               (message): message is ConversationMessage & { createdAt: string } => {
                 if (!message.createdAt) return false;
                 if (message.sender?.id === user.id) return false;
@@ -291,11 +302,14 @@ function NotificationBell() {
         const unreadSummary = await (async () => {
           try {
             const lastReadDate = message.conversation?.id ? getLastReadDate(message.conversation.id) : new Date(0);
-            const unreadMessages = ((await getConversationMessages(
+            const messagesResponse = await getConversationMessages(
               message.conversation?.id ?? "",
               await getToken(),
               lastReadDate,
-            )).data as ConversationMessage[]).filter(
+            );
+            const unreadMessages = unwrapConversationMessages(
+              messagesResponse.data as ConversationMessagesPayload,
+            ).filter(
               (msg): msg is ConversationMessage & { createdAt: string } => {
                 if (!msg.createdAt) return false;
                 if (msg.sender?.id === user.id) return false;

@@ -210,6 +210,7 @@ const ChatWindow = ({
         setIsConversationLoaded(false);
         return;
       }
+      setIsConversationLoaded(false);
       setHasMoreMessages(false);
       setNextMessageCursor(null);
       setIsLoadingOlder(false);
@@ -434,10 +435,10 @@ const ChatWindow = ({
   };
 
   useEffect(() => {
-    if (conversationId) {
+    if (isConversationLoaded) {
       requestAnimationFrame(() => scrollToBottom());
     }
-  }, [conversationId, currentPendingAttachments.length]);
+  }, [isConversationLoaded, currentPendingAttachments.length]);
 
   const updateTypingStatus = async (typing: boolean) => {
     if (!conversationId || !user?.id) return;
@@ -617,7 +618,14 @@ const ChatWindow = ({
         {
           senderId: user.id,
           content: draft.trim(),
-          attachments: currentPendingAttachments.length > 0 ? currentPendingAttachments : undefined,
+          attachments: currentPendingAttachments.length > 0
+            ? currentPendingAttachments.map(({ fileName, mimeType, fileSize, dataUrl }) => ({
+                fileName,
+                mimeType,
+                fileSize,
+                dataUrl,
+              }))
+            : undefined,
         },
         token,
       );

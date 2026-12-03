@@ -20,7 +20,7 @@ import {
 
 const router = express.Router();
 
-router.use(requireAuth);
+router.use(requireAuth());
 
 router.post("/users", validate({ body: createUserSchema }), createUserHandler);
 router.post("/users/upsert", validate({ body: upsertUserSchema }), upsertUserHandler);

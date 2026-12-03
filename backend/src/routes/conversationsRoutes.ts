@@ -14,7 +14,7 @@ import {
 
 const router = express.Router();
 
-router.use(requireAuth);
+router.use(requireAuth());
 
 router.post("/conversations", validate({ body: createConversationSchema }), createConversationHandler);
 router.get(

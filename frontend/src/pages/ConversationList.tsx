@@ -295,6 +295,7 @@ const ConversationList = ({
                         : null;
                       const isUnread = Boolean(
                         lastMessage &&
+                          lastMessage.sender?.id !== currentUserId &&
                           !isActive &&
                           (!lastReadAt ||
                             (lastMessage.createdAt &&
@@ -394,6 +395,7 @@ const ConversationList = ({
                   location.pathname === `/app/chat/${entry.conversation.id}`;
                 const isUnread = Boolean(
                   lastMessage &&
+                  lastMessage.sender?.id !== currentUserId &&
                   !isActive &&
                   (!lastReadAt ||
                     (lastMessage.createdAt &&

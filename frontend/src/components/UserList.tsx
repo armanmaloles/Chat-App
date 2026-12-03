@@ -78,7 +78,8 @@ const UserList = ({ conversationId, showActions = false }: UserListProps) => {
             imageUrl: userData.imageUrl,
             isActive: Boolean(userData.isActive),
           }))
-          .filter((userData) => userData.id !== user?.id);
+          .filter((userData) => userData.id !== user?.id)
+          .sort((a, b) => Number(b.isActive) - Number(a.isActive));
         setUsers(allUsers);
       }
     } catch (error) {

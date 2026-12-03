@@ -18,7 +18,13 @@ const socketMocks = vi.hoisted(() => ({
 
 const apiMocks = vi.hoisted(() => ({
   getUserConversations: vi.fn(async () => ({ data: [] as unknown[] })),
-  getConversationMessages: vi.fn(async () => ({ data: [] as unknown[] })),
+  getConversationMessages: vi.fn(async () => ({
+    data: [] as unknown[] | {
+      success: boolean;
+      data: unknown[];
+      pagination: { limit: number; hasMore: boolean; nextCursor: string | null };
+    },
+  })),
   heartbeatUser: vi.fn(),
   clearHeartbeatUser: vi.fn(),
   getUser: vi.fn(async () => ({ data: { activeStatusEnabled: true } })),
@@ -92,10 +98,22 @@ describe("ChatLayout", () => {
         notificationsEnabled: true,
       }],
     });
+    apiMocks.getConversationMessages.mockResolvedValue({
+      data: {
+        success: true,
+        data: [{
+          content: "Hello",
+          createdAt: "2026-12-03T11:00:00.000Z",
+          sender: { id: "2", name: "Ada" },
+        }],
+        pagination: { limit: 20, hasMore: false, nextCursor: null },
+      },
+    });
     const user = userEvent.setup();
     renderWithRouter(<ChatLayout />, { route: "/app/conversations" });
     await user.click(screen.getByRole("button", { name: "Notifications" }));
     expect(screen.getByRole("dialog", { name: "Notifications" })).toBeInTheDocument();
+    expect(await screen.findByText("+1 new message")).toBeInTheDocument();
   });
 
   it("handles notification socket message events", async () => {

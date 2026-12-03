@@ -44,6 +44,54 @@ describe("ChatWindow", () => {
     expect(screen.getByPlaceholderText("Type a message...")).toBeInTheDocument();
   });
 
+  it("scrolls to the latest message after opening a conversation", async () => {
+    type MessageResponse = {
+      data: Array<{
+        id: string;
+        content: string;
+        sender: { id: string; name: string };
+        createdAt: string;
+      }>;
+    };
+    let resolveMessageResponse!: (response: MessageResponse) => void;
+    apiMocks.getConversationMessages.mockImplementationOnce(
+      () =>
+        new Promise<MessageResponse>((resolve) => {
+          resolveMessageResponse = resolve;
+        }),
+    );
+
+    renderWithRouter(<ChatWindow conversationId="conversation-latest" />);
+    await waitFor(() =>
+      expect(apiMocks.getConversationMessages).toHaveBeenCalled(),
+    );
+    await new Promise<void>((resolve) =>
+      window.requestAnimationFrame(() => resolve()),
+    );
+
+    const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView);
+    scrollIntoView.mockClear();
+    resolveMessageResponse({
+      data: [
+        {
+          id: "latest",
+          content: "Latest message",
+          sender: { id: "other", name: "Ada" },
+          createdAt: "2024-01-01T12:02:00Z",
+        },
+        {
+          id: "older",
+          content: "Older message",
+          sender: { id: "other", name: "Ada" },
+          createdAt: "2024-01-01T12:01:00Z",
+        },
+      ],
+    });
+
+    expect(await screen.findByText("Latest message")).toBeInTheDocument();
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+  });
+
   it("renders the empty state and sends a message", async () => {
     const user = userEvent.setup();
     apiMocks.getConversationMessages.mockResolvedValue({ data: [] });
@@ -112,6 +160,46 @@ describe("ChatWindow", () => {
     expect(await screen.findByText("photo.png")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove attachment" }));
     expect(screen.queryByText("photo.png")).not.toBeInTheDocument();
+  });
+
+  it("sends selected files with only API-supported attachment fields", async () => {
+    const user = userEvent.setup();
+    const file = new File(["signature"], "e-sig.png", { type: "image/png" });
+    apiMocks.getConversationMessages.mockResolvedValue({ data: [] });
+    apiMocks.sendMessage.mockResolvedValue({
+      data: {
+        id: "file-message",
+        content: "",
+        sender: { id: "me", name: "Me" },
+        createdAt: "2024-01-01T12:01:00Z",
+      },
+    });
+    renderWithRouter(<ChatWindow conversationId="conversation-file-send" />);
+
+    await screen.findByPlaceholderText("Type a message...");
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, file);
+    await screen.findByText("e-sig.png");
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+
+    await waitFor(() =>
+      expect(apiMocks.sendMessage).toHaveBeenCalledWith(
+        "conversation-file-send",
+        {
+          senderId: "me",
+          content: "",
+          attachments: [
+            {
+              fileName: "e-sig.png",
+              mimeType: "image/png",
+              fileSize: file.size,
+              dataUrl: expect.stringMatching(/^data:image\/png;base64,/),
+            },
+          ],
+        },
+        "token",
+      ),
+    );
   });
 
   it("does not send empty drafts and supports typing status", async () => {

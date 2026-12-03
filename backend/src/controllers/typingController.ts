@@ -1,5 +1,4 @@
 import type { Request, Response } from "express";
-import { requireAuth } from "@clerk/express";
 import { getUserById } from "../db/queries";
 import { getIo } from "../socket";
 import type { SetTypingInput } from "../schemas/typing.schema";

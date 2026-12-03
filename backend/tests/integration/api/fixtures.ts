@@ -13,7 +13,7 @@ vi.mock("@clerk/express", () => {
 
   return {
     clerkMiddleware: () => attachTestAuth,
-    requireAuth: attachTestAuth,
+    requireAuth: () => attachTestAuth,
   };
 });
 

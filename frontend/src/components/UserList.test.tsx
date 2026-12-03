@@ -29,8 +29,8 @@ describe("UserList", () => {
     apiMocks.getUsers.mockResolvedValue({
       data: [
         { id: "me", name: "Me", isActive: true },
-        { id: "2", name: "Ada Lovelace", email: "ada@example.com", isActive: true },
         { id: "3", name: "Grace Hopper", email: "grace@example.com", isActive: false },
+        { id: "2", name: "Ada Lovelace", email: "ada@example.com", isActive: true },
       ],
     });
   });
@@ -40,6 +40,9 @@ describe("UserList", () => {
     await waitFor(() => expect(screen.getByText("Ada Lovelace")).toBeInTheDocument());
     expect(screen.getByText("Grace Hopper")).toBeInTheDocument();
     expect(document.querySelector(".user-list__avatar--active")).toBeInTheDocument();
+    const userItems = document.querySelectorAll(".user-list__items > .user-list__item");
+    expect(userItems[0]).toHaveTextContent("Ada Lovelace");
+    expect(userItems[1]).toHaveTextContent("Grace Hopper");
   });
 
   it("filters users by name or email", async () => {

@@ -96,17 +96,6 @@ function Landing() {
         <div className="hero-copy">
           <h2>Fast, secure chat for teams and friends.</h2>
           <p>Share messages, files, and group conversations in one place.</p>
-
-          <div className="hero-actions">
-            <SignedOut>
-              <SignUpButton mode="modal">
-                <button className="btn-hero">Start chatting</button>
-              </SignUpButton>
-            </SignedOut>
-            <SignedIn>
-              <button className="btn-hero" onClick={() => navigate("/app/conversations")}>Open your chats</button>
-            </SignedIn>
-          </div>
         </div>
 
         <div className="hero-visual">
