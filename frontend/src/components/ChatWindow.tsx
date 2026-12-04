@@ -290,13 +290,16 @@ const ChatWindow = ({
     const API_URL = import.meta.env.VITE_API_URL;
     const WS_URL = API_URL.replace(/\/api\/?$/, "");
 
-    socketRef.current = io(WS_URL, { withCredentials: true });
+    const socket = io(WS_URL, { withCredentials: true });
+    socketRef.current = socket;
 
-    socketRef.current.on("connect", () => {
-      // console.log("socket connected", socketRef.current?.id);
+    socket.on("connect", () => {
+      if (conversationId) {
+        socket.emit("join", conversationId);
+      }
     });
 
-    socketRef.current.on("message.created", (message: SocketMessage) => {
+    socket.on("message.created", (message: SocketMessage) => {
       if (!message) return;
       const conversationIdFromMsg = message.conversation?.id || message.conversationId;
       if (!conversationId || conversationIdFromMsg !== conversationId) return;
@@ -321,34 +324,22 @@ const ChatWindow = ({
       window.dispatchEvent(new CustomEvent("newIncomingMessage"));
     });
 
-    socketRef.current.on("typing.updated", (typingUsersPayload: Array<{ userId: string; userName: string }>) => {
+    socket.on("typing.updated", (typingUsersPayload: Array<{ userId: string; userName: string }>) => {
       if (!conversationId) return;
       setTypingUsers(typingUsersPayload.filter((t) => t.userId !== user?.id));
     });
 
     return () => {
       try {
-        socketRef.current?.disconnect();
+        socket.disconnect();
       } catch (error) {
         console.error("Failed to disconnect socket", error);
       }
-      socketRef.current = null;
+      if (socketRef.current === socket) {
+        socketRef.current = null;
+      }
     };
   }, [user?.id, conversationId]);
-
-  useEffect(() => {
-    // join conversation room when it changes
-    const socket = socketRef.current;
-    if (!socket) return;
-    if (conversationId) {
-      socket.emit("join", conversationId);
-    }
-
-    return () => {
-      if (!socket) return;
-      if (conversationId) socket.emit("leave", conversationId);
-    };
-  }, [conversationId]);
 
   const loadOlderMessages = useCallback(async () => {
     if (

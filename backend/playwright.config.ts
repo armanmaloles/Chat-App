@@ -99,6 +99,10 @@ export default defineConfig({
       url: process.env.E2E_BASE_URL || 'http://localhost:5173',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
+      env: {
+        ...process.env,
+        NODE_ENV: 'development',
+      },
     },
   ],
 });

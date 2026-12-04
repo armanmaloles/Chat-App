@@ -13,6 +13,18 @@ const apiMocks = vi.hoisted(() => ({
   getToken: vi.fn(async () => "token"),
 }));
 
+const socketMocks = vi.hoisted(() => {
+  const listeners = new Map<string, (...args: unknown[]) => void>();
+  return {
+    listeners,
+    on: vi.fn((event: string, listener: (...args: unknown[]) => void) =>
+      listeners.set(event, listener),
+    ),
+    emit: vi.fn(),
+    disconnect: vi.fn(),
+  };
+});
+
 vi.mock("@clerk/clerk-react", () => ({
   useAuth: () => ({ getToken: apiMocks.getToken }),
   useUser: () => ({ user: { id: "me", fullName: "Me", imageUrl: null } }),
@@ -21,15 +33,15 @@ vi.mock("@clerk/clerk-react", () => ({
 vi.mock("../lib/api", () => apiMocks);
 
 vi.mock("socket.io-client", () => ({
-  io: vi.fn(() => ({
-    on: vi.fn(),
-    emit: vi.fn(),
-    disconnect: vi.fn(),
-  })),
+  io: vi.fn(() => socketMocks),
 }));
 
 describe("ChatWindow", () => {
   beforeEach(() => {
+    socketMocks.listeners.clear();
+    socketMocks.on.mockClear();
+    socketMocks.emit.mockClear();
+    socketMocks.disconnect.mockClear();
     apiMocks.getConversationMessages.mockResolvedValue({
       data: [
         { id: "1", content: "Hello", sender: { id: "other", name: "Ada" }, createdAt: "2024-01-01T12:00:00Z" },
@@ -42,6 +54,15 @@ describe("ChatWindow", () => {
     renderWithRouter(<ChatWindow conversationId="conversation-1" />);
     expect(await screen.findByText("Hello")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Type a message...")).toBeInTheDocument();
+  });
+
+  it("joins the conversation room after the socket connects", async () => {
+    renderWithRouter(<ChatWindow conversationId="conversation-join" />);
+    await waitFor(() => expect(socketMocks.listeners.has("connect")).toBe(true));
+
+    socketMocks.listeners.get("connect")?.();
+
+    expect(socketMocks.emit).toHaveBeenCalledWith("join", "conversation-join");
   });
 
   it("scrolls to the latest message after opening a conversation", async () => {

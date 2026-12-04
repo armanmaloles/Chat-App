@@ -5,7 +5,7 @@ services:
     build:
       context: ./frontend
       args:
-        VITE_API_URL: http://localhost:3001/api
+        VITE_API_URL: http://localhost:${API_HOST_PORT:-3002}/api
         VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY}
         VITE_SERVER_PING_INTERVAL_MS: 300000
     ports:
@@ -24,7 +24,7 @@ services:
     build:
       context: ./backend
     ports:
-      - "3001:3001"
+      - "${API_HOST_PORT:-3002}:3001"
     environment:
       PORT: 3001
       DATABASE_URL: ${DATABASE_URL}
