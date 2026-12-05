@@ -13,6 +13,7 @@ import {
   createMessageSchema,
   messageIdParamsSchema,
 } from "../schemas/messages.schema";
+import { uploadBodyRateLimit } from "../middleware/rateLimit";
 
 const router = express.Router();
 
@@ -20,6 +21,7 @@ router.use(requireAuth());
 
 router.post(
   "/conversations/:conversationId/messages",
+  uploadBodyRateLimit,
   validate({ params: conversationMessagesParamsSchema, body: createMessageSchema }),
   createMessageHandler,
 );

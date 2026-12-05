@@ -1,84 +1,55 @@
 import type { Request, Response } from "express";
-import { getUserById } from "../db/queries";
+import { getUserById, isUserConversationMember } from "../db/queries";
 import { getIo } from "../socket";
 import type { SetTypingInput } from "../schemas/typing.schema";
+import { getTypingUsers, setTypingUser } from "../services/typing";
 
 type ClerkRequest = Request & {
   auth?: {
-    userId?: string;
+    userId?: string | null;
   };
 };
 
-const typingStatuses = new Map<string, {
-  conversationId: string;
-  userId: string;
-  userName: string;
-  updatedAt: Date;
-}>();
+const getConversationId = (req: Request) =>
+  Array.isArray(req.params.conversationId)
+    ? req.params.conversationId[0]
+    : req.params.conversationId;
 
-const TYPING_TIMEOUT_MS = 5000;
-
-const getTypingKey = (conversationId: string, userId: string) =>
-  `${conversationId}:${userId}`;
-
-const cleanupTypingStatuses = () => {
-  const now = Date.now();
-  for (const [key, value] of typingStatuses.entries()) {
-    if (now - value.updatedAt.getTime() > TYPING_TIMEOUT_MS) {
-      typingStatuses.delete(key);
-    }
-  }
+const broadcastTypingUsers = async (conversationId: string) => {
+  const typingUsers = await getTypingUsers(conversationId);
+  getIo().to(conversationId).emit("typing.updated", typingUsers);
 };
 
 export const setTypingStatusHandler = async (req: Request, res: Response) => {
   try {
-    const conversationId = Array.isArray(req.params.conversationId)
-      ? req.params.conversationId[0]
-      : req.params.conversationId;
+    const conversationId = getConversationId(req);
+    const authUserId = (req as ClerkRequest).auth?.userId;
+    if (!conversationId || !authUserId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
 
-    const authReq = req as ClerkRequest;
     const body = req.body as SetTypingInput;
-    const isTyping = body.isTyping;
-    const bodyUserId = Array.isArray(req.body.userId)
-      ? req.body.userId[0]
-      : body.userId;
-    const userId = authReq.auth?.userId || bodyUserId;
-
-    if (!conversationId || !userId) {
-      return res.status(400).json({ error: "Missing conversationId or userId" });
+    if (body.userId && body.userId !== authUserId) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+    if (!(await isUserConversationMember(conversationId, authUserId))) {
+      return res.status(403).json({ error: "Forbidden" });
     }
 
-    const user = await getUserById(userId);
-    const userName = user?.name || user?.email || "Unknown";
+    const user = await getUserById(authUserId);
+    await setTypingUser(
+      conversationId,
+      {
+        userId: authUserId,
+        userName: user?.name || user?.email || "Unknown",
+      },
+      body.isTyping,
+    );
 
-    const key = getTypingKey(conversationId, userId);
-
-    if (isTyping) {
-      typingStatuses.set(key, {
-        conversationId,
-        userId,
-        userName,
-        updatedAt: new Date(),
-      });
-    } else {
-      typingStatuses.delete(key);
-    }
-
-    // Broadcast updated typing list for the conversation
     try {
-      cleanupTypingStatuses();
-      const typingUsers = Array.from(typingStatuses.values())
-        .filter((status) => status.conversationId === conversationId)
-        .map((status) => ({ userId: status.userId, userName: status.userName }));
-
-      try {
-        const io = getIo();
-        io.to(conversationId).emit("typing.updated", typingUsers);
-      } catch (e) {
-        // socket not initialized
-      }
-    } catch (e) {
-      console.error("Failed to broadcast typing status", e);
+      await broadcastTypingUsers(conversationId);
+    } catch (error) {
+      console.error("Failed to broadcast typing status:", error);
     }
 
     return res.status(200).json({ ok: true });
@@ -90,24 +61,17 @@ export const setTypingStatusHandler = async (req: Request, res: Response) => {
 
 export const getTypingStatusHandler = async (req: Request, res: Response) => {
   try {
-    const conversationId = Array.isArray(req.params.conversationId)
-      ? req.params.conversationId[0]
-      : req.params.conversationId;
-
-    if (!conversationId) {
-      return res.status(400).json({ error: "Missing conversationId" });
+    const conversationId = getConversationId(req);
+    const authUserId = (req as ClerkRequest).auth?.userId;
+    if (!conversationId || !authUserId) {
+      return res.status(401).json({ error: "Unauthorized" });
     }
 
-    cleanupTypingStatuses();
+    if (!(await isUserConversationMember(conversationId, authUserId))) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
 
-    const typingUsers = Array.from(typingStatuses.values())
-      .filter((status) => status.conversationId === conversationId)
-      .map((status) => ({
-        userId: status.userId,
-        userName: status.userName,
-      }));
-
-    return res.status(200).json(typingUsers);
+    return res.status(200).json(await getTypingUsers(conversationId));
   } catch (error) {
     console.error("Get typing status error:", error);
     return res.status(500).json({ error: "Failed to fetch typing status" });

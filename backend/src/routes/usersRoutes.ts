@@ -17,6 +17,7 @@ import {
   upsertUserSchema,
   userIdParamsSchema,
 } from "../schemas/users.schema";
+import { heartbeatRateLimit } from "../middleware/rateLimit";
 
 const router = express.Router();
 
@@ -24,7 +25,7 @@ router.use(requireAuth());
 
 router.post("/users", validate({ body: createUserSchema }), createUserHandler);
 router.post("/users/upsert", validate({ body: upsertUserSchema }), upsertUserHandler);
-router.post("/users/active", setActiveHandler);
+router.post("/users/active", heartbeatRateLimit, setActiveHandler);
 router.delete("/users/active", clearActiveHandler);
 router.get("/users", getUsersHandler);
 router.get("/users/:id", validate({ params: userIdParamsSchema }), getUserHandler);

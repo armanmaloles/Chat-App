@@ -11,16 +11,31 @@ import {
   getTypingStatusHandler,
   setTypingStatusHandler,
 } from "../../src/controllers/typingController";
-import { getUserById } from "../../src/db/queries";
+import {
+  getUserById,
+  isUserConversationMember,
+} from "../../src/db/queries";
 import { getIo } from "../../src/socket";
+import { getTypingUsers, setTypingUser } from "../../src/services/typing";
 
+const redisState = vi.hoisted(() => ({
+  client: null as {
+    status: string;
+    pipeline: ReturnType<typeof vi.fn>;
+    smembers: ReturnType<typeof vi.fn>;
+  } | null,
+}));
+
+vi.mock("../../src/config/redis", () => ({
+  get redisClient() {
+    return redisState.client;
+  },
+}));
 vi.mock("../../src/db/queries", () => ({
   getUserById: vi.fn(),
+  isUserConversationMember: vi.fn(),
 }));
-
-vi.mock("../../src/socket", () => ({
-  getIo: vi.fn(),
-}));
+vi.mock("../../src/socket", () => ({ getIo: vi.fn() }));
 
 const createRequest = (overrides: Record<string, unknown> = {}) =>
   ({ params: {}, body: {}, ...overrides }) as unknown as Request;
@@ -33,7 +48,13 @@ const createResponse = () =>
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.useRealTimers();
+  redisState.client = null;
+  vi.mocked(isUserConversationMember).mockResolvedValue(true);
+  vi.mocked(getUserById).mockResolvedValue({ name: "Arman" } as never);
+  vi.mocked(getIo).mockReturnValue({
+    to: vi.fn().mockReturnThis(),
+    emit: vi.fn(),
+  } as never);
 });
 
 afterEach(() => {
@@ -42,217 +63,129 @@ afterEach(() => {
 });
 
 describe("typing status handlers", () => {
-  it("requires a conversation and user ID to set typing status", async () => {
-    const response = createResponse();
+  it("requires authentication and conversation membership", async () => {
+    const unauthenticated = createResponse();
+    await setTypingStatusHandler(
+      createRequest({
+        params: { conversationId: "conversation-auth" },
+        body: { isTyping: true },
+      }),
+      unauthenticated,
+    );
+    expect(unauthenticated.status).toHaveBeenCalledWith(401);
 
-    await setTypingStatusHandler(createRequest({ body: { isTyping: true } }), response);
-
-    expect(response.status).toHaveBeenCalledWith(400);
-    expect(response.json).toHaveBeenCalledWith({
-      error: "Missing conversationId or userId",
-    });
+    vi.mocked(isUserConversationMember).mockResolvedValue(false);
+    const outsider = createResponse();
+    await setTypingStatusHandler(
+      createRequest({
+        params: { conversationId: "conversation-outsider" },
+        auth: { userId: "outsider" },
+        body: { isTyping: true },
+      }),
+      outsider,
+    );
+    expect(outsider.status).toHaveBeenCalledWith(403);
     expect(getUserById).not.toHaveBeenCalled();
   });
 
-  it("sets and broadcasts typing status using the authenticated user", async () => {
-    const socket = { to: vi.fn().mockReturnThis(), emit: vi.fn() };
-    vi.mocked(getUserById).mockResolvedValue({ name: "Arman" } as never);
-    vi.mocked(getIo).mockReturnValue(socket as never);
+  it("uses the authenticated user and broadcasts the existing typing event", async () => {
     const response = createResponse();
+    const io = getIo();
 
     await setTypingStatusHandler(
       createRequest({
-        params: { conversationId: ["conversation-typing"] },
+        params: { conversationId: "conversation-auth-user" },
         auth: { userId: "auth-user" },
-        body: { userId: "body-user", isTyping: true },
+        body: { userId: "auth-user", isTyping: true },
       }),
       response,
     );
 
     expect(getUserById).toHaveBeenCalledWith("auth-user");
-    expect(socket.to).toHaveBeenCalledWith("conversation-typing");
-    expect(socket.emit).toHaveBeenCalledWith("typing.updated", [
+    expect(io.to).toHaveBeenCalledWith("conversation-auth-user");
+    expect(io.emit).toHaveBeenCalledWith("typing.updated", [
       { userId: "auth-user", userName: "Arman" },
     ]);
     expect(response.status).toHaveBeenCalledWith(200);
   });
 
-  it("uses email or Unknown when the user has no name", async () => {
-    const socket = { to: vi.fn().mockReturnThis(), emit: vi.fn() };
-    vi.mocked(getUserById).mockResolvedValue({ email: "person@example.com" } as never);
-    vi.mocked(getIo).mockReturnValue(socket as never);
+  it("rejects attempts to set typing status for another user", async () => {
     const response = createResponse();
 
     await setTypingStatusHandler(
       createRequest({
-        params: { conversationId: "conversation-email" },
-        body: { userId: ["email-user"], isTyping: true },
+        params: { conversationId: "conversation-spoof" },
+        auth: { userId: "auth-user" },
+        body: { userId: "another-user", isTyping: true },
       }),
       response,
     );
 
-    expect(socket.emit).toHaveBeenCalledWith("typing.updated", [
-      { userId: "email-user", userName: "person@example.com" },
-    ]);
+    expect(response.status).toHaveBeenCalledWith(403);
+    expect(await getTypingUsers("conversation-spoof")).toEqual([]);
+  });
 
-    vi.mocked(getUserById).mockResolvedValue(undefined as never);
+  it("returns current status only to authenticated conversation members", async () => {
     await setTypingStatusHandler(
       createRequest({
-        params: { conversationId: "conversation-unknown" },
-        body: { userId: "unknown-user", isTyping: true },
-      }),
-      createResponse(),
-    );
-    expect(socket.emit).toHaveBeenLastCalledWith("typing.updated", [
-      { userId: "unknown-user", userName: "Unknown" },
-    ]);
-  });
-
-  it("removes typing status when the user stops typing", async () => {
-    const socket = { to: vi.fn().mockReturnThis(), emit: vi.fn() };
-    vi.mocked(getUserById).mockResolvedValue({ name: "Arman" } as never);
-    vi.mocked(getIo).mockReturnValue(socket as never);
-    const request = (isTyping: boolean) =>
-      createRequest({
-        params: { conversationId: "conversation-stop" },
-        body: { userId: "user-stop", isTyping },
-      });
-
-    await setTypingStatusHandler(request(true), createResponse());
-    await setTypingStatusHandler(request(false), createResponse());
-
-    expect(socket.emit).toHaveBeenLastCalledWith("typing.updated", []);
-  });
-
-  it("still succeeds when sockets have not been initialized", async () => {
-    vi.mocked(getUserById).mockResolvedValue({ name: "Arman" } as never);
-    vi.mocked(getIo).mockImplementation(() => {
-      throw new Error("socket unavailable");
-    });
-    const response = createResponse();
-
-    await setTypingStatusHandler(
-      createRequest({
-        params: { conversationId: "conversation-no-socket" },
-        body: { userId: "user-no-socket", isTyping: true },
-      }),
-      response,
-    );
-
-    expect(response.status).toHaveBeenCalledWith(200);
-    expect(response.json).toHaveBeenCalledWith({ ok: true });
-  });
-
-  it("returns 500 if user lookup fails", async () => {
-    vi.mocked(getUserById).mockRejectedValue(new Error("database down"));
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const response = createResponse();
-
-    await setTypingStatusHandler(
-      createRequest({
-        params: { conversationId: "conversation-error" },
-        body: { userId: "user-error", isTyping: true },
-      }),
-      response,
-    );
-
-    expect(response.status).toHaveBeenCalledWith(500);
-    expect(response.json).toHaveBeenCalledWith({
-      error: "Failed to update typing status",
-    });
-  });
-
-  it("requires a conversation ID to read typing status", async () => {
-    const response = createResponse();
-
-    await getTypingStatusHandler(createRequest(), response);
-
-    expect(response.status).toHaveBeenCalledWith(400);
-    expect(response.json).toHaveBeenCalledWith({ error: "Missing conversationId" });
-  });
-
-  it("returns current typing users for a conversation", async () => {
-    vi.mocked(getUserById).mockResolvedValue({ name: "Arman" } as never);
-    await setTypingStatusHandler(
-      createRequest({
-        params: { conversationId: "conversation-list" },
-        body: { userId: "user-list", isTyping: true },
+        params: { conversationId: "conversation-read" },
+        auth: { userId: "user-1" },
+        body: { isTyping: true },
       }),
       createResponse(),
     );
     const response = createResponse();
 
     await getTypingStatusHandler(
-      createRequest({ params: { conversationId: ["conversation-list"] } }),
+      createRequest({
+        params: { conversationId: "conversation-read" },
+        auth: { userId: "user-1" },
+      }),
       response,
     );
 
     expect(response.status).toHaveBeenCalledWith(200);
     expect(response.json).toHaveBeenCalledWith([
-      { userId: "user-list", userName: "Arman" },
+      { userId: "user-1", userName: "Arman" },
     ]);
   });
 
-  it("keeps the request successful if broadcasting cleanup fails", async () => {
-    vi.spyOn(Date, "now").mockImplementation(() => {
-      throw new Error("clock unavailable");
-    });
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.mocked(getUserById).mockResolvedValue({ name: "Arman" } as never);
-    const response = createResponse();
-
-    await setTypingStatusHandler(
-      createRequest({
-        params: { conversationId: "conversation-cleanup-error" },
-        body: { userId: "user-cleanup-error", isTyping: true },
-      }),
-      response,
-    );
-
-    expect(response.status).toHaveBeenCalledWith(200);
-    expect(response.json).toHaveBeenCalledWith({ ok: true });
-  });
-
-  it("returns 500 if reading typing status fails", async () => {
-    vi.spyOn(Date, "now").mockImplementation(() => {
-      throw new Error("clock unavailable");
-    });
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const response = createResponse();
-
-    await getTypingStatusHandler(
-      createRequest({ params: { conversationId: "conversation-read-error" } }),
-      response,
-    );
-
-    expect(response.status).toHaveBeenCalledWith(500);
-    expect(response.json).toHaveBeenCalledWith({
-      error: "Failed to fetch typing status",
-    });
-  });
-
-  it("expires stale typing status after five seconds", async () => {
+  it("expires typing state and keeps conversation statuses separate", async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
-    vi.mocked(getUserById).mockResolvedValue({ name: "Arman" } as never);
-    const setResponse = createResponse();
+    const firstConversation = "conversation-expiry-a";
+    const secondConversation = "conversation-expiry-b";
+    await setTypingUser(firstConversation, { userId: "user-1", userName: "One" }, true);
+    await setTypingUser(secondConversation, { userId: "user-1", userName: "One" }, true);
 
-    await setTypingStatusHandler(
-      createRequest({
-        params: { conversationId: "conversation-expiry" },
-        body: { userId: "user-expiry", isTyping: true },
+    expect(await getTypingUsers(firstConversation)).toEqual([
+      { userId: "user-1", userName: "One" },
+    ]);
+    expect(await getTypingUsers(secondConversation)).toEqual([
+      { userId: "user-1", userName: "One" },
+    ]);
+
+    vi.advanceTimersByTime(5001);
+    expect(await getTypingUsers(firstConversation)).toEqual([]);
+    expect(await getTypingUsers(secondConversation)).toEqual([]);
+  });
+
+  it("uses local typing state when Redis becomes unavailable", async () => {
+    redisState.client = {
+      status: "ready",
+      pipeline: vi.fn(() => {
+        throw new Error("Redis unavailable");
       }),
-      setResponse,
-    );
+      smembers: vi.fn().mockRejectedValue(new Error("Redis unavailable")),
+    };
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-    vi.setSystemTime(new Date("2026-01-01T00:00:05.001Z"));
-    const response = createResponse();
-    await getTypingStatusHandler(
-      createRequest({ params: { conversationId: "conversation-expiry" } }),
-      response,
+    await setTypingUser(
+      "conversation-redis-failure",
+      { userId: "user-redis-failure", userName: "Fallback" },
+      true,
     );
-
-    expect(response.status).toHaveBeenCalledWith(200);
-    expect(response.json).toHaveBeenCalledWith([]);
+    await expect(getTypingUsers("conversation-redis-failure")).resolves.toEqual([
+      { userId: "user-redis-failure", userName: "Fallback" },
+    ]);
   });
 });

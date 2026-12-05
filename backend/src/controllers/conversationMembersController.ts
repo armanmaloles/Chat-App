@@ -8,6 +8,23 @@ import {
   getUserById,
   getConversationById,
 } from "../db/queries";
+import { invalidateConversationCaches } from "../services/cache";
+
+const invalidateConversation = async (
+  conversationId: string,
+  fallbackUserIds: string[] = [],
+) => {
+  try {
+    const members = (await getConversationMembers(conversationId)) ?? [];
+    await invalidateConversationCaches(conversationId, [
+      ...members.map((member) => member.userId),
+      ...fallbackUserIds,
+    ]);
+  } catch (error) {
+    console.error("Failed to load members for cache invalidation:", error);
+    await invalidateConversationCaches(conversationId, fallbackUserIds);
+  }
+};
 
 export const getConversationMembersHandler = async (req: Request, res: Response) => {
   try {
@@ -58,6 +75,7 @@ export const addMemberHandler = async (req: Request, res: Response) => {
       }
     }
 
+    await invalidateConversation(conversationId, [req.body.userId]);
     return res.status(201).json(member);
   } catch (error) {
     console.error("Add conversation member error:", error);
@@ -80,12 +98,13 @@ export const removeMemberHandler = async (req: Request, res: Response) => {
       console.error("Failed to get user info:", userError);
     }
     
+    const membersBeforeRemoval =
+      (await getConversationMembers(conversationId)) ?? [];
     const member = await removeMemberFromConversation(conversationId, userId);
 
     if (!member) {
       return res.status(404).json({ error: "Membership not found" });
     }
-
     // Check if conversation is a group before creating system message
     const conversation = await getConversationById(conversationId);
     
@@ -103,6 +122,10 @@ export const removeMemberHandler = async (req: Request, res: Response) => {
       }
     }
 
+    await invalidateConversationCaches(conversationId, [
+      ...membersBeforeRemoval.map((conversationMember) => conversationMember.userId),
+      userId,
+    ]);
     return res.status(200).json(member);
   } catch (error) {
     console.error("Remove conversation member error:", error);
@@ -125,6 +148,7 @@ export const updateConversationMemberSettingsHandler = async (req: Request, res:
       return res.status(404).json({ error: "Membership not found" });
     }
 
+    await invalidateConversation(conversationId, [userId]);
     return res.status(200).json(member);
   } catch (error) {
     console.error("Update conversation member settings error:", error);

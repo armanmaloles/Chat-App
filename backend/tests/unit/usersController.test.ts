@@ -16,6 +16,7 @@ import {
   deleteUser,
   getAllUsers,
   getUserById,
+  getUserConversations,
   updateUser,
   upsertUser,
 } from "../../src/db/queries";
@@ -24,10 +25,12 @@ vi.mock("../../src/db/queries", () => ({
   createUser: vi.fn(),
   getAllUsers: vi.fn(),
   getUserById: vi.fn(),
+  getUserConversations: vi.fn(),
   updateUser: vi.fn(),
   upsertUser: vi.fn(),
   deleteUser: vi.fn(),
 }));
+vi.mock("../../src/config/redis", () => ({ redisClient: null }));
 
 const createRequest = (overrides: Record<string, unknown> = {}) =>
   ({ params: {}, body: {}, ...overrides }) as unknown as Request;
@@ -40,6 +43,7 @@ const createResponse = () =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(getUserConversations).mockResolvedValue([] as never);
 });
 
 afterEach(() => {
@@ -167,15 +171,15 @@ describe("user handlers", () => {
       createRequest({ auth: { userId } }),
       createResponse(),
     );
-    expect(isUserActive(userId)).toBe(true);
+    await expect(isUserActive(userId)).resolves.toBe(true);
 
-    vi.setSystemTime(new Date("2026-01-01T00:00:15.001Z"));
+    vi.setSystemTime(new Date("2026-01-01T00:00:45.001Z"));
     vi.mocked(getAllUsers).mockResolvedValue([{ id: userId }] as never);
     const response = createResponse();
     await getUsersHandler(createRequest(), response);
 
     expect(response.json).toHaveBeenCalledWith([{ id: userId, isActive: false }]);
-    expect(isUserActive(userId)).toBe(false);
+    await expect(isUserActive(userId)).resolves.toBe(false);
     vi.useRealTimers();
   });
 
@@ -330,7 +334,7 @@ describe("user handlers", () => {
     });
   });
 
-  it("returns 500 when clearing active status fails", async () => {
+  it("clears active status without requiring a clock read", async () => {
     vi.spyOn(Date, "now").mockImplementation(() => {
       throw new Error("clock unavailable");
     });
@@ -342,10 +346,8 @@ describe("user handlers", () => {
       response,
     );
 
-    expect(response.status).toHaveBeenCalledWith(500);
-    expect(response.json).toHaveBeenCalledWith({
-      error: "Failed to clear active status",
-    });
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(response.json).toHaveBeenCalledWith({ ok: true });
   });
 
   it("marks an active user in the user list and clears the active state", async () => {

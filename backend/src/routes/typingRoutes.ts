@@ -6,12 +6,14 @@ import {
 } from "../controllers/typingController";
 import { validate } from "../middleware/validate";
 import { setTypingSchema, typingParamsSchema } from "../schemas/typing.schema";
+import { typingRateLimit } from "../middleware/rateLimit";
 
 const router = express.Router();
 
 router.use(requireAuth());
 router.post(
   "/conversations/:conversationId/typing",
+  typingRateLimit,
   validate({ params: typingParamsSchema, body: setTypingSchema }),
   setTypingStatusHandler,
 );

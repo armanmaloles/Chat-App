@@ -11,12 +11,18 @@ import {
   createConversationSchema,
   userConversationsParamsSchema,
 } from "../schemas/conversations.schema";
+import { conversationCreateRateLimit } from "../middleware/rateLimit";
 
 const router = express.Router();
 
 router.use(requireAuth());
 
-router.post("/conversations", validate({ body: createConversationSchema }), createConversationHandler);
+router.post(
+  "/conversations",
+  conversationCreateRateLimit,
+  validate({ body: createConversationSchema }),
+  createConversationHandler,
+);
 router.get(
   "/conversations/:conversationId",
   validate({ params: conversationIdParamsSchema }),

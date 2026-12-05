@@ -10,6 +10,7 @@ export const envSchema = z.object({
     .refine((value) => Number(value) <= 65535, "PORT must be at most 65535")
     .optional(),
   DATABASE_URL: z.string().url().optional(),
+  REDIS_URL: z.string().url().optional(),
   NODE_ENV: z.string().optional(),
   CLERK_PUBLISHABLE_KEY: z.string().optional(),
   CLERK_SECRET_KEY: z.string().optional(),

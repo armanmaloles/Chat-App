@@ -9,6 +9,7 @@ import {
 import {
   deleteMessage,
   getConversationMessages,
+  getConversationMembers,
   getMessageById,
   sendMessage,
   isUserConversationMember,
@@ -25,10 +26,12 @@ const cloudinaryEnv = vi.hoisted(() => ({
 vi.mock("../../src/db/queries", () => ({
   deleteMessage: vi.fn(),
   getConversationMessages: vi.fn(),
+  getConversationMembers: vi.fn(),
   getMessageById: vi.fn(),
   sendMessage: vi.fn(),
   isUserConversationMember: vi.fn(),
 }));
+vi.mock("../../src/config/redis", () => ({ redisClient: null }));
 
 vi.mock("../../src/socket", () => ({
   getIo: vi.fn(),
@@ -56,6 +59,7 @@ const createResponse = () =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(getConversationMembers).mockResolvedValue([] as never);
   vi.mocked(isUserConversationMember).mockResolvedValue(true);
   Object.assign(cloudinaryEnv, {
     CLOUDINARY_CLOUD_NAME: undefined,
@@ -101,6 +105,23 @@ describe("createMessageHandler", () => {
         params: { conversationId: "conversation-1" },
         auth: { userId: "user-1" },
         body: { senderId: "user-2" },
+      }),
+      response,
+    );
+
+    expect(response.status).toHaveBeenCalledWith(403);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("rejects message sends from non-members before persisting content", async () => {
+    vi.mocked(isUserConversationMember).mockResolvedValue(false);
+    const response = createResponse();
+
+    await createMessageHandler(
+      createRequest({
+        params: { conversationId: "conversation-1" },
+        auth: { userId: "user-1" },
+        body: { senderId: "user-1", content: "Hello" },
       }),
       response,
     );

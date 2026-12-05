@@ -8,6 +8,7 @@ import conversationsRoutes from "./routes/conversationsRoutes";
 import conversationMembersRoutes from "./routes/conversationMembersRoutes";
 import messagesRoutes from "./routes/messagesRoutes";
 import typingRoutes from "./routes/typingRoutes";
+import { messageRequestRateLimit } from "./middleware/rateLimit";
 
 export const app = express();
 
@@ -31,6 +32,7 @@ export const errorHandler = (
 
 app.use(cors({ origin: ENV.FRONTEND_URL }));
 app.use(clerkMiddleware());
+app.use("/api/conversations/:conversationId/messages", messageRequestRateLimit);
 app.use(express.json({ limit: "75mb" }));
 app.use(express.urlencoded({ extended: true, limit: "75mb" }));
 

@@ -2,11 +2,13 @@ import type { Request, Response } from "express";
 import {
   deleteMessage,
   getConversationMessages,
+  getConversationMembers,
   getMessageById,
   sendMessage,
   isUserConversationMember,
 } from "../db/queries";
 import { getIo } from "../socket";
+import { cacheKeys, getCachedOrLoad, invalidateConversationCaches } from "../services/cache";
 import { v2 as cloudinary } from "cloudinary";
 import { ENV } from "../config/env";
 import {
@@ -25,6 +27,19 @@ type ClerkRequest = Request & {
 export type MessageCursor = {
   id: string;
   createdAt: string;
+};
+
+const invalidateConversation = async (conversationId: string) => {
+  try {
+    const members = await getConversationMembers(conversationId);
+    await invalidateConversationCaches(
+      conversationId,
+      members.map((member) => member.userId),
+    );
+  } catch (error) {
+    console.error("Failed to load members for cache invalidation:", error);
+    await invalidateConversationCaches(conversationId);
+  }
 };
 
 export const encodeMessageCursor = (message: MessageCursor): string => {
@@ -154,6 +169,9 @@ export const createMessageHandler = async (req: Request, res: Response) => {
     if (body.senderId !== userId) {
       return res.status(403).json({ error: "Forbidden" });
     }
+    if (!(await isUserConversationMember(conversationId, userId))) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
 
     const attachments = Array.isArray(body.attachments)
       ? body.attachments
@@ -180,6 +198,10 @@ export const createMessageHandler = async (req: Request, res: Response) => {
       senderId: body.senderId,
       content: storedContent,
     });
+
+    if (message) {
+      await invalidateConversation(conversationId);
+    }
 
     // Emit real-time update to conversation room
     try {
@@ -274,31 +296,44 @@ export const getConversationMessagesHandler = async (req: Request, res: Response
       return res.status(400).json({ error: "Invalid after timestamp" });
     }
 
-    const messages = await getConversationMessages(
-      conversationId,
-      limit + 1,
-      cursor,
-      afterDate,
-    );
-    const hasMore = messages.length > limit;
-    const page = messages.slice(0, limit);
-    const lastMessage = page[page.length - 1];
-    const nextCursor = hasMore && lastMessage
-      ? encodeMessageCursor({
-          id: lastMessage.id,
-          createdAt: lastMessage.createdAt.toISOString(),
-        })
-      : null;
+    const loadPage = async () => {
+      const messages = await getConversationMessages(
+        conversationId,
+        limit + 1,
+        cursor,
+        afterDate,
+      );
+      const hasMore = messages.length > limit;
+      const page = messages.slice(0, limit);
+      const lastMessage = page[page.length - 1];
+      const nextCursor = hasMore && lastMessage
+        ? encodeMessageCursor({
+            id: lastMessage.id,
+            createdAt: lastMessage.createdAt.toISOString(),
+          })
+        : null;
 
-    return res.status(200).json({
-      success: true,
-      data: page,
-      pagination: {
-        limit,
-        hasMore,
-        nextCursor,
-      },
-    });
+      return {
+        success: true,
+        data: page,
+        pagination: {
+          limit,
+          hasMore,
+          nextCursor,
+        },
+      };
+    };
+
+    const isRecentFirstPage = limit === 20 && !cursor && !afterDate;
+    const result = isRecentFirstPage
+      ? await getCachedOrLoad(
+          cacheKeys.messages(conversationId),
+          90,
+          loadPage,
+        )
+      : await loadPage();
+
+    return res.status(200).json(result);
   } catch (error) {
     console.error("Get conversation messages error:", error);
     return res.status(500).json({ error: "Failed to fetch messages" });
@@ -334,6 +369,10 @@ export const deleteMessageHandler = async (req: Request, res: Response) => {
 
     if (!message) {
       return res.status(404).json({ error: "Message not found" });
+    }
+
+    if (existingMessage.conversationId) {
+      await invalidateConversation(existingMessage.conversationId);
     }
 
     return res.status(200).json(message);

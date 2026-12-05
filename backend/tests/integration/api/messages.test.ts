@@ -60,6 +60,10 @@ describe("messages API", () => {
       createdBy: "api-test-user",
       isGroup: false,
     }).returning();
+    await db.insert(conversationMembers).values({
+      conversationId: conversation.id,
+      userId: "api-test-user",
+    });
 
     const response = await request(app)
       .post(`/api/conversations/${conversation.id}/messages`)

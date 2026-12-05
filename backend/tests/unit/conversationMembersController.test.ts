@@ -25,6 +25,7 @@ vi.mock("../../src/db/queries", () => ({
   sendMessage: vi.fn(),
   updateConversationMemberSettings: vi.fn(),
 }));
+vi.mock("../../src/config/redis", () => ({ redisClient: null }));
 
 const createRequest = (overrides: Record<string, unknown> = {}) =>
   ({ params: {}, body: {}, ...overrides }) as unknown as Request;

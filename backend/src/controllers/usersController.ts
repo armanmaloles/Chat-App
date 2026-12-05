@@ -1,5 +1,11 @@
 import type { Request, Response } from "express";
 import { createUser, getAllUsers, getUserById, updateUser, upsertUser, deleteUser } from "../db/queries";
+import {
+  clearHeartbeat,
+  isUserActive,
+  recordHeartbeat,
+} from "../services/presence";
+import { invalidateUserConversationCaches } from "../services/cache";
 import type {
   CreateUserInput,
   UpdateUserInput,
@@ -12,24 +18,7 @@ type ClerkRequest = Request & {
   };
 };
 
-const activeStatuses = new Map<string, number>();
-const ACTIVE_TIMEOUT_MS = 15000; // Reduced from 30000 - users considered inactive after 15 seconds
-
-export const isUserActive = (userId: string) => activeStatuses.has(userId);
-
-const cleanupActiveStatuses = () => {
-  const now = Date.now();
-  for (const [userId, lastSeen] of activeStatuses.entries()) {
-    if (now - lastSeen > ACTIVE_TIMEOUT_MS) {
-      activeStatuses.delete(userId);
-    }
-  }
-};
-
-const formatUserWithActive = (user: any) => ({
-  ...user,
-  isActive: activeStatuses.has(user.id),
-});
+export { isUserActive };
 
 export const createUserHandler = async (req: Request, res: Response) => {
   try {
@@ -65,6 +54,7 @@ export const upsertUserHandler = async (req: Request, res: Response) => {
 
   try {
     const user = await upsertUser(body);
+    await invalidateUserConversationCaches(body.id);
     res.status(200).json(user);
   } catch (error) {
     console.error("Upsert user error:", error);
@@ -74,9 +64,15 @@ export const upsertUserHandler = async (req: Request, res: Response) => {
 
 export const getUsersHandler = async (_req: Request, res: Response) => {
   try {
-    cleanupActiveStatuses();
     const users = await getAllUsers();
-    return res.status(200).json(users.map(formatUserWithActive));
+    const usersWithActive = await Promise.all(
+      users.map(async (user) => ({
+        ...user,
+        isActive:
+          user.activeStatusEnabled !== false && (await isUserActive(user.id)),
+      })),
+    );
+    return res.status(200).json(usersWithActive);
   } catch (error) {
     console.error("Get users error:", error);
     return res.status(500).json({ error: "Failed to fetch users" });
@@ -85,13 +81,12 @@ export const getUsersHandler = async (_req: Request, res: Response) => {
 
 export const setActiveHandler = async (req: Request, res: Response) => {
   try {
-    const authUserId = (req as any).auth?.userId;
+    const authUserId = (req as ClerkRequest).auth?.userId;
     if (!authUserId) {
       return res.status(401).json({ error: "Unauthorized" });
     }
 
-    activeStatuses.set(authUserId, Date.now());
-    cleanupActiveStatuses();
+    await recordHeartbeat(authUserId);
 
     return res.status(200).json({ ok: true });
   } catch (error) {
@@ -102,13 +97,12 @@ export const setActiveHandler = async (req: Request, res: Response) => {
 
 export const clearActiveHandler = async (req: Request, res: Response) => {
   try {
-    const authUserId = (req as any).auth?.userId;
+    const authUserId = (req as ClerkRequest).auth?.userId;
     if (!authUserId) {
       return res.status(401).json({ error: "Unauthorized" });
     }
 
-    activeStatuses.delete(authUserId);
-    cleanupActiveStatuses();
+    await clearHeartbeat(authUserId);
 
     return res.status(200).json({ ok: true });
   } catch (error) {
@@ -142,6 +136,7 @@ export const updateUserHandler = async (req: Request, res: Response) => {
       return res.status(404).json({ error: "User not found" });
     }
 
+    await invalidateUserConversationCaches(userId);
     return res.status(200).json(user);
   } catch (error) {
     console.error("Update user error:", error);
@@ -168,6 +163,7 @@ export const deleteUserHandler = async (req: Request, res: Response) => {
       return res.status(404).json({ error: "User not found" });
     }
 
+    await invalidateUserConversationCaches(userId);
     return res.status(200).json({ message: "User account deleted" });
   } catch (error) {
     console.error("Delete user error:", error);

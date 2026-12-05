@@ -9,6 +9,7 @@ import {
   createConversation,
   getConversationById,
   getUserConversations,
+  isUserConversationMember,
 } from "../../src/db/queries";
 import { isUserActive } from "../../src/controllers/usersController";
 
@@ -16,11 +17,13 @@ vi.mock("../../src/db/queries", () => ({
   createConversation: vi.fn(),
   getConversationById: vi.fn(),
   getUserConversations: vi.fn(),
+  isUserConversationMember: vi.fn(),
 }));
 
 vi.mock("../../src/controllers/usersController", () => ({
   isUserActive: vi.fn(),
 }));
+vi.mock("../../src/config/redis", () => ({ redisClient: null }));
 
 const createRequest = (overrides: Record<string, unknown> = {}) =>
   ({ params: {}, body: {}, ...overrides }) as unknown as Request;
@@ -33,6 +36,7 @@ const createResponse = () =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(isUserConversationMember).mockResolvedValue(true);
 });
 
 describe("conversation handlers", () => {
@@ -68,7 +72,10 @@ describe("conversation handlers", () => {
     const response = createResponse();
 
     await getConversationHandler(
-      createRequest({ params: { conversationId: ["conversation-1"] } }),
+      createRequest({
+        params: { conversationId: ["conversation-1"] },
+        auth: { userId: "user-1" },
+      }),
       response,
     );
 
@@ -82,7 +89,10 @@ describe("conversation handlers", () => {
     const response = createResponse();
 
     await getConversationHandler(
-      createRequest({ params: { conversationId: "missing" } }),
+      createRequest({
+        params: { conversationId: "missing" },
+        auth: { userId: "user-1" },
+      }),
       response,
     );
 
@@ -98,7 +108,10 @@ describe("conversation handlers", () => {
     const response = createResponse();
 
     await getConversationHandler(
-      createRequest({ params: { conversationId: "conversation-1" } }),
+      createRequest({
+        params: { conversationId: "conversation-1" },
+        auth: { userId: "user-1" },
+      }),
       response,
     );
 
@@ -123,11 +136,14 @@ describe("conversation handlers", () => {
       { conversation: { id: "conversation-2" } },
     ];
     vi.mocked(getUserConversations).mockResolvedValue(rows as never);
-    vi.mocked(isUserActive).mockImplementation((id) => id === "active-user");
+    vi.mocked(isUserActive).mockImplementation(async (id) => id === "active-user");
     const response = createResponse();
 
     await getUserConversationsHandler(
-      createRequest({ params: { userId: ["user-1"] } }),
+      createRequest({
+        params: { userId: ["user-1"] },
+        auth: { userId: "user-1" },
+      }),
       response,
     );
 
@@ -160,7 +176,10 @@ describe("conversation handlers", () => {
     const response = createResponse();
 
     await getUserConversationsHandler(
-      createRequest({ params: { userId: "user-1" } }),
+      createRequest({
+        params: { userId: "user-1" },
+        auth: { userId: "user-1" },
+      }),
       response,
     );
 

@@ -62,6 +62,10 @@ describe("conversations API", () => {
       name: "Lookup Test",
       isGroup: true,
     }).returning();
+    await db.insert(conversationMembers).values({
+      conversationId: conversation.id,
+      userId: "api-test-user",
+    });
 
     const response = await request(app).get(`/api/conversations/${conversation.id}`);
 

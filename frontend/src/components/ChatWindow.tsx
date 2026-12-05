@@ -290,7 +290,18 @@ const ChatWindow = ({
     const API_URL = import.meta.env.VITE_API_URL;
     const WS_URL = API_URL.replace(/\/api\/?$/, "");
 
-    const socket = io(WS_URL, { withCredentials: true });
+    const socket = io(WS_URL, {
+      withCredentials: true,
+      auth: (callback) => {
+        void getToken().then(
+          (token) => callback({ token: token ?? "" }),
+          (error: unknown) => {
+            console.error("Failed to authenticate socket", error);
+            callback({ token: "" });
+          },
+        );
+      },
+    });
     socketRef.current = socket;
 
     socket.on("connect", () => {
@@ -339,7 +350,7 @@ const ChatWindow = ({
         socketRef.current = null;
       }
     };
-  }, [user?.id, conversationId]);
+  }, [getToken, user?.id, conversationId]);
 
   const loadOlderMessages = useCallback(async () => {
     if (

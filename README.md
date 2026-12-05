@@ -52,6 +52,9 @@
 ### ORM
 - Drizzle ORM
 
+### Caching and In-Memory Data Store
+- Redis
+
 ### Authentication
 - Clerk Authentication
 
@@ -73,17 +76,9 @@
 - Vitest
 - Supertest
 - Testcontainers
-- PostgreSQL Testcontainers
-- Drizzle ORM test helpers
-- V8 Coverage
 
 ### Frontend Testing
 - React Testing Library
-- Testing Library DOM
-- Testing Library Jest DOM
-- Testing Library User Event
-- jsdom
 
 ### End-to-End Testing
 - Playwright
-- Clerk Testing

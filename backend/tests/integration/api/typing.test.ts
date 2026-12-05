@@ -3,7 +3,11 @@ import request from "supertest";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadApp } from "./fixtures";
 import { db } from "../../../src/db";
-import { conversations, users } from "../../../src/db/schema";
+import {
+  conversationMembers,
+  conversations,
+  users,
+} from "../../../src/db/schema";
 
 describe("typing API", () => {
   let app: Express;
@@ -43,6 +47,10 @@ describe("typing API", () => {
       createdBy: "api-test-user",
       isGroup: false,
     }).returning();
+    await db.insert(conversationMembers).values({
+      conversationId: conversation.id,
+      userId: "api-test-user",
+    });
 
     const initialResponse = await request(app).get(
       `/api/conversations/${conversation.id}/typing`,
