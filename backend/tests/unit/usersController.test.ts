@@ -20,6 +20,7 @@ import {
   updateUser,
   upsertUser,
 } from "../../src/db/queries";
+import * as presence from "../../src/services/presence";
 
 vi.mock("../../src/db/queries", () => ({
   createUser: vi.fn(),
@@ -88,6 +89,21 @@ describe("user handlers", () => {
     expect(createUser).toHaveBeenCalledWith(body);
     expect(response.status).toHaveBeenCalledWith(201);
     expect(response.json).toHaveBeenCalledWith(user);
+  });
+
+  it("prevents creating a user for another authenticated account", async () => {
+    const response = createResponse();
+
+    await createUserHandler(
+      createRequest({
+        auth: { userId: "user-1" },
+        body: { id: "user-2", email: "other@example.com" },
+      }),
+      response,
+    );
+
+    expect(createUser).not.toHaveBeenCalled();
+    expect(response.status).toHaveBeenCalledWith(403);
   });
 
   it("returns 500 when user creation fails", async () => {
@@ -211,6 +227,19 @@ describe("user handlers", () => {
     expect(updateUser).toHaveBeenCalledWith("user-1", body);
     expect(response.status).toHaveBeenCalledWith(200);
     expect(response.json).toHaveBeenCalledWith(user);
+  });
+
+  it("returns 404 when an update targets a missing user", async () => {
+    vi.mocked(updateUser).mockResolvedValue(undefined as never);
+    const response = createResponse();
+
+    await updateUserHandler(
+      createRequest({ params: { id: "missing" }, body: { name: "Updated" } }),
+      response,
+    );
+
+    expect(response.status).toHaveBeenCalledWith(404);
+    expect(response.json).toHaveBeenCalledWith({ error: "User not found" });
   });
 
   it("returns 404 when updating a missing user", async () => {
@@ -348,6 +377,24 @@ describe("user handlers", () => {
 
     expect(response.status).toHaveBeenCalledWith(200);
     expect(response.json).toHaveBeenCalledWith({ ok: true });
+  });
+
+  it("returns an error when clearing active status fails", async () => {
+    vi.spyOn(presence, "clearHeartbeat").mockRejectedValue(
+      new Error("presence unavailable"),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const response = createResponse();
+
+    await clearActiveHandler(
+      createRequest({ auth: { userId: "user-1" } }),
+      response,
+    );
+
+    expect(response.status).toHaveBeenCalledWith(500);
+    expect(response.json).toHaveBeenCalledWith({
+      error: "Failed to clear active status",
+    });
   });
 
   it("marks an active user in the user list and clears the active state", async () => {

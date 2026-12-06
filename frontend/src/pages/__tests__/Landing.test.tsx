@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import { useLocation } from "react-router-dom";
 import Landing from "../Landing";
 import { renderWithRouter } from "../../test/test-utils";
+import { upsertUser } from "../../lib/api";
 
 const clerkState = vi.hoisted(() => ({
   isSignedIn: false,
@@ -21,6 +23,11 @@ vi.mock("@clerk/clerk-react", () => ({
 vi.mock("../../lib/api", () => ({
   upsertUser: vi.fn(),
 }));
+
+function CurrentPath() {
+  const { pathname } = useLocation();
+  return <output data-testid="current-path">{pathname}</output>;
+}
 
 describe("Landing", () => {
   beforeEach(() => {
@@ -44,7 +51,27 @@ describe("Landing", () => {
       username: "ada",
       imageUrl: "https://example.com/ada.png",
     };
-    renderWithRouter(<Landing />);
-    expect(screen.getByRole("button", { name: "Open your chats" })).toBeInTheDocument();
+    renderWithRouter(
+      <>
+        <Landing />
+        <CurrentPath />
+      </>,
+    );
+
+    expect(screen.getByRole("button", { name: "User menu" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("current-path")).toHaveTextContent(
+        "/app/conversations",
+      );
+      expect(upsertUser).toHaveBeenCalledWith(
+        {
+          id: "user-1",
+          email: "ada@example.com",
+          name: "Ada",
+          imageUrl: "https://example.com/ada.png",
+        },
+        "token",
+      );
+    });
   });
 });

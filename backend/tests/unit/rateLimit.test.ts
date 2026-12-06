@@ -1,5 +1,13 @@
 import type { NextFunction, Request, Response } from "express";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { RateLimiterMemory, RateLimiterRedis } from "rate-limiter-flexible";
 
 const state = vi.hoisted(() => ({
   client: null as { status: string } | null,
@@ -19,6 +27,10 @@ import {
 
 beforeEach(() => {
   state.client = null;
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 const createRequest = (overrides: Record<string, unknown> = {}) =>
@@ -111,5 +123,118 @@ describe("rate limiting", () => {
 
     uploadBodyRateLimit(uploadRequest, uploadResponse, next);
     await vi.waitFor(() => expect(uploadResponse.status).toHaveBeenCalledWith(429));
+  });
+
+  it("falls back to memory when Redis fails and returns 429 when the fallback is exhausted", async () => {
+    const options = {
+      points: 1,
+      duration: 60,
+      keyPrefix: "test:redis-error-fallback",
+      message: "Too many requests",
+    };
+    const memoryLimiter = createRateLimit(options);
+    const next = vi.fn() as NextFunction;
+
+    memoryLimiter(createRequest({ auth: { userId: "user-1" } }), createResponse(), next);
+    await vi.waitFor(() => expect(next).toHaveBeenCalledOnce());
+
+    state.client = { status: "ready" };
+    vi.spyOn(RateLimiterRedis.prototype, "consume").mockRejectedValue(
+      new Error("Redis unavailable"),
+    );
+    const redisLimiter = createRateLimit(options);
+    const response = createResponse();
+
+    redisLimiter(
+      createRequest({ auth: { userId: "user-1" } }),
+      response,
+      next,
+    );
+
+    await vi.waitFor(() => expect(response.status).toHaveBeenCalledWith(429));
+    expect(response.json).toHaveBeenCalledWith({ error: "Too many requests" });
+  });
+
+  it("continues through the memory fallback after a Redis error", async () => {
+    state.client = { status: "ready" };
+    vi.spyOn(RateLimiterRedis.prototype, "consume").mockRejectedValue(
+      new Error("Redis unavailable"),
+    );
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const middleware = createRateLimit({
+      points: 2,
+      duration: 60,
+      keyPrefix: "test:redis-error-memory-success",
+      message: "Too many requests",
+    });
+    const next = vi.fn() as NextFunction;
+
+    middleware(createRequest(), createResponse(), next);
+
+    await vi.waitFor(() => expect(next).toHaveBeenCalledOnce());
+    expect(consoleError).toHaveBeenCalledWith(
+      "[RateLimit] Limiter error:",
+      "Redis unavailable",
+    );
+  });
+
+  it("logs sanitized limiter failures and continues if the memory fallback also fails", async () => {
+    state.client = { status: "ready" };
+    const options = {
+      points: 2,
+      duration: 60,
+      keyPrefix: "test:limiter-errors",
+      message: "Too many requests",
+    };
+    vi.spyOn(RateLimiterRedis.prototype, "consume").mockRejectedValue(
+      new Error("Redis unavailable"),
+    );
+    vi.spyOn(RateLimiterMemory.prototype, "consume").mockRejectedValue(
+      new Error("redis://user:pass@localhost:6379 is unavailable"),
+    );
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const middleware = createRateLimit(options);
+    const next = vi.fn() as NextFunction;
+
+    middleware(
+      createRequest({
+        ip: undefined,
+        socket: { remoteAddress: undefined },
+      }),
+      createResponse(),
+      next,
+    );
+
+    await vi.waitFor(() => expect(next).toHaveBeenCalledOnce());
+    expect(consoleError).toHaveBeenCalledWith(
+      "[RateLimit] Limiter error:",
+      "Redis unavailable",
+    );
+    expect(consoleError).toHaveBeenCalledWith(
+      "[RateLimit] Limiter error:",
+      "redis://[redacted]@localhost:6379 is unavailable",
+    );
+  });
+
+  it("applies the message limiter to POST and bypasses upload limits without attachments", async () => {
+    const next = vi.fn() as NextFunction;
+    messageRequestRateLimit(
+      createRequest({ method: "POST" }),
+      createResponse(),
+      next,
+    );
+    await vi.waitFor(() => expect(next).toHaveBeenCalledOnce());
+
+    const uploadNext = vi.fn() as NextFunction;
+    uploadBodyRateLimit(
+      createRequest({ body: { content: "plain text" } }),
+      createResponse(),
+      uploadNext,
+    );
+    expect(uploadNext).toHaveBeenCalledOnce();
   });
 });

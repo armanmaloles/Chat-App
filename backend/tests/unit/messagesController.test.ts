@@ -2,7 +2,9 @@ import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createMessageHandler,
+  decodeMessageCursor,
   deleteMessageHandler,
+  encodeMessageCursor,
   getConversationMessagesHandler,
   getMessageHandler,
 } from "../../src/controllers/messagesController";
@@ -156,6 +158,32 @@ describe("createMessageHandler", () => {
     expect(socket.emit).toHaveBeenCalledWith("message.created", message);
     expect(response.status).toHaveBeenCalledWith(201);
     expect(response.json).toHaveBeenCalledWith(message);
+  });
+
+  it("continues sending when conversation members cannot be loaded for cache invalidation", async () => {
+    vi.mocked(sendMessage).mockResolvedValue({ id: "message-1" } as never);
+    vi.mocked(getConversationMembers).mockRejectedValue(
+      new Error("members unavailable"),
+    );
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const response = createResponse();
+
+    await createMessageHandler(
+      createRequest({
+        params: { conversationId: "conversation-1" },
+        auth: { userId: "user-1" },
+        body: { senderId: "user-1", content: "Hello" },
+      }),
+      response,
+    );
+
+    expect(consoleError).toHaveBeenCalledWith(
+      "Failed to load members for cache invalidation:",
+      expect.objectContaining({ message: "members unavailable" }),
+    );
+    expect(response.status).toHaveBeenCalledWith(201);
   });
 
   it("rejects unsupported attachment types", async () => {
@@ -419,6 +447,40 @@ describe("createMessageHandler", () => {
 });
 
 describe("message retrieval and deletion handlers", () => {
+  it("encodes and validates pagination cursors", () => {
+    const message = {
+      id: "123e4567-e89b-42d3-a456-426614174000",
+      createdAt: "2026-01-02T03:04:05.000Z",
+    };
+    const cursor = encodeMessageCursor(message);
+
+    expect(decodeMessageCursor(cursor)).toEqual({
+      id: message.id,
+      createdAt: new Date(message.createdAt),
+    });
+    expect(() => decodeMessageCursor("")).toThrow("Invalid cursor");
+    expect(() =>
+      decodeMessageCursor(Buffer.from("null").toString("base64")),
+    ).toThrow("Invalid cursor");
+    expect(() =>
+      decodeMessageCursor(Buffer.from("{bad").toString("base64")),
+    ).toThrow("Invalid cursor");
+    expect(() =>
+      decodeMessageCursor(
+        Buffer.from(
+          JSON.stringify({ id: "not-a-uuid", createdAt: message.createdAt }),
+        ).toString("base64"),
+      ),
+    ).toThrow("Invalid cursor");
+    expect(() =>
+      decodeMessageCursor(
+        Buffer.from(
+          JSON.stringify({ id: message.id, createdAt: "not-a-date" }),
+        ).toString("base64"),
+      ),
+    ).toThrow("Invalid cursor");
+  });
+
   it("returns a message by ID", async () => {
     const message = { id: "message-1" };
     vi.mocked(getMessageById).mockResolvedValue(message as never);
@@ -486,6 +548,97 @@ describe("message retrieval and deletion handlers", () => {
       data: messages,
       pagination: expect.objectContaining({ limit: 20, hasMore: false }),
     }));
+  });
+
+  it("requires authentication and conversation membership to list messages", async () => {
+    const unauthenticated = createResponse();
+    await getConversationMessagesHandler(
+      createRequest({ params: { conversationId: "conversation-1" } }),
+      unauthenticated,
+    );
+    expect(unauthenticated.status).toHaveBeenCalledWith(401);
+
+    vi.mocked(isUserConversationMember).mockResolvedValue(false);
+    const forbidden = createResponse();
+    await getConversationMessagesHandler(
+      createRequest({
+        params: { conversationId: "conversation-1" },
+        auth: { userId: "user-1" },
+      }),
+      forbidden,
+    );
+    expect(forbidden.status).toHaveBeenCalledWith(403);
+    expect(getConversationMessages).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed cursors and after timestamps", async () => {
+    const cursorResponse = createResponse();
+    await getConversationMessagesHandler(
+      createRequest({
+        params: { conversationId: "conversation-1" },
+        query: { cursor: "malformed" },
+        auth: { userId: "user-1" },
+      }),
+      cursorResponse,
+    );
+    expect(cursorResponse.status).toHaveBeenCalledWith(400);
+    expect(cursorResponse.json).toHaveBeenCalledWith({ error: "Invalid cursor" });
+
+    const afterResponse = createResponse();
+    await getConversationMessagesHandler(
+      createRequest({
+        params: { conversationId: "conversation-1" },
+        query: { after: "not-a-timestamp" },
+        auth: { userId: "user-1" },
+      }),
+      afterResponse,
+    );
+    expect(afterResponse.status).toHaveBeenCalledWith(400);
+    expect(afterResponse.json).toHaveBeenCalledWith({
+      error: "Invalid after timestamp",
+    });
+  });
+
+  it("paginates using a cursor and returns the next cursor when more messages exist", async () => {
+    const boundary = {
+      id: "123e4567-e89b-42d3-a456-426614174000",
+      createdAt: "2026-01-02T03:04:05.000Z",
+    };
+    const cursor = encodeMessageCursor(boundary);
+    const after = "2026-01-01T00:00:00.000Z";
+    const pageMessages = [
+      { id: boundary.id, createdAt: new Date(boundary.createdAt) },
+      {
+        id: "123e4567-e89b-42d3-a456-426614174001",
+        createdAt: new Date("2026-01-02T03:03:00.000Z"),
+      },
+    ];
+    vi.mocked(getConversationMessages).mockResolvedValue(pageMessages as never);
+    const response = createResponse();
+
+    await getConversationMessagesHandler(
+      createRequest({
+        params: { conversationId: ["conversation-1"] },
+        query: { limit: "1", cursor, after },
+        auth: { userId: "user-1" },
+      }),
+      response,
+    );
+
+    expect(getConversationMessages).toHaveBeenCalledWith(
+      "conversation-1",
+      2,
+      { id: boundary.id, createdAt: new Date(boundary.createdAt) },
+      new Date(after),
+    );
+    const payload = vi.mocked(response.json).mock.calls[0][0] as {
+      pagination: { hasMore: boolean; nextCursor: string | null };
+    };
+    expect(payload.pagination.hasMore).toBe(true);
+    expect(decodeMessageCursor(payload.pagination.nextCursor ?? "")).toEqual({
+      id: boundary.id,
+      createdAt: new Date(boundary.createdAt),
+    });
   });
 
   it("returns 500 when conversation message lookup fails", async () => {
@@ -576,6 +729,26 @@ describe("message retrieval and deletion handlers", () => {
     );
     expect(response.status).toHaveBeenCalledWith(200);
     expect(response.json).toHaveBeenCalledWith(deleted);
+  });
+
+  it("invalidates conversation caches after deleting a conversation message", async () => {
+    vi.mocked(getMessageById).mockResolvedValue({
+      senderId: "user-1",
+      conversationId: "conversation-1",
+    } as never);
+    vi.mocked(deleteMessage).mockResolvedValue({ id: "message-1" } as never);
+
+    const response = createResponse();
+    await deleteMessageHandler(
+      createRequest({
+        params: { messageId: "message-1" },
+        auth: { userId: "user-1" },
+      }),
+      response,
+    );
+
+    expect(getConversationMembers).toHaveBeenCalledWith("conversation-1");
+    expect(response.status).toHaveBeenCalledWith(200);
   });
 
   it("returns 404 when deletion does not update a message", async () => {

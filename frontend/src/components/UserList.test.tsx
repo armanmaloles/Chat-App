@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithRouter } from "../test/test-utils";
@@ -25,6 +25,10 @@ vi.mock("@clerk/clerk-react", () => ({
 vi.mock("../lib/api", () => apiMocks);
 
 describe("UserList", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   beforeEach(() => {
     apiMocks.getUsers.mockResolvedValue({
       data: [
@@ -99,9 +103,19 @@ describe("UserList", () => {
 
   it("handles API failures and refreshes", async () => {
     const user = userEvent.setup();
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
     apiMocks.getUsers.mockRejectedValue(new Error("offline"));
     renderWithRouter(<UserList />);
     await waitFor(() => expect(screen.getByText("No other users available to chat with.")).toBeInTheDocument());
-    await user.click(screen.getByRole("button", { name: "Refresh users" }));
+    const refreshButton = screen.getByRole("button", { name: "Refresh users" });
+    await waitFor(() => expect(refreshButton).toBeEnabled());
+    await user.click(refreshButton);
+    await waitFor(() => expect(consoleError).toHaveBeenCalledTimes(2));
+    expect(consoleError).toHaveBeenCalledWith(
+      "Failed to load users",
+      expect.any(Error),
+    );
   });
 });

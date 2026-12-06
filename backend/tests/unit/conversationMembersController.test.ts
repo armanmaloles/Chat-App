@@ -15,6 +15,7 @@ import {
   sendMessage,
   updateConversationMemberSettings,
 } from "../../src/db/queries";
+import { invalidateConversationCaches } from "../../src/services/cache";
 
 vi.mock("../../src/db/queries", () => ({
   addMemberToConversation: vi.fn(),
@@ -26,6 +27,9 @@ vi.mock("../../src/db/queries", () => ({
   updateConversationMemberSettings: vi.fn(),
 }));
 vi.mock("../../src/config/redis", () => ({ redisClient: null }));
+vi.mock("../../src/services/cache", () => ({
+  invalidateConversationCaches: vi.fn(),
+}));
 
 const createRequest = (overrides: Record<string, unknown> = {}) =>
   ({ params: {}, body: {}, ...overrides }) as unknown as Request;
@@ -132,6 +136,34 @@ describe("conversation member handlers", () => {
     );
 
     expect(sendMessage).not.toHaveBeenCalled();
+    expect(response.status).toHaveBeenCalledWith(201);
+  });
+
+  it("falls back to cache invalidation when loading members fails", async () => {
+    vi.mocked(addMemberToConversation).mockResolvedValue({ userId: "user-2" } as never);
+    vi.mocked(getConversationById).mockResolvedValue({ isGroup: false } as never);
+    vi.mocked(getConversationMembers).mockRejectedValue(new Error("database down"));
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const response = createResponse();
+
+    await addMemberHandler(
+      createRequest({
+        params: { conversationId: "conversation-1" },
+        body: { userId: "user-2" },
+      }),
+      response,
+    );
+
+    expect(invalidateConversationCaches).toHaveBeenCalledWith(
+      "conversation-1",
+      ["user-2"],
+    );
+    expect(consoleError).toHaveBeenCalledWith(
+      "Failed to load members for cache invalidation:",
+      expect.objectContaining({ message: "database down" }),
+    );
     expect(response.status).toHaveBeenCalledWith(201);
   });
 

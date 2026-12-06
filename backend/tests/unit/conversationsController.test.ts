@@ -66,6 +66,21 @@ describe("conversation handlers", () => {
     });
   });
 
+  it("prevents a signed-in user from creating a conversation as someone else", async () => {
+    const response = createResponse();
+
+    await createConversationHandler(
+      createRequest({
+        auth: { userId: "user-1" },
+        body: { createdBy: "user-2" },
+      }),
+      response,
+    );
+
+    expect(createConversation).not.toHaveBeenCalled();
+    expect(response.status).toHaveBeenCalledWith(403);
+  });
+
   it("returns the requested conversation", async () => {
     const conversation = { id: "conversation-1" };
     vi.mocked(getConversationById).mockResolvedValue(conversation as never);
@@ -82,6 +97,27 @@ describe("conversation handlers", () => {
     expect(getConversationById).toHaveBeenCalledWith("conversation-1");
     expect(response.status).toHaveBeenCalledWith(200);
     expect(response.json).toHaveBeenCalledWith(conversation);
+  });
+
+  it("requires authentication and conversation membership before reading details", async () => {
+    const unauthorized = createResponse();
+    await getConversationHandler(
+      createRequest({ params: { conversationId: "conversation-1" } }),
+      unauthorized,
+    );
+    expect(unauthorized.status).toHaveBeenCalledWith(401);
+
+    vi.mocked(isUserConversationMember).mockResolvedValue(false);
+    const forbidden = createResponse();
+    await getConversationHandler(
+      createRequest({
+        params: { conversationId: "conversation-1" },
+        auth: { userId: "user-1" },
+      }),
+      forbidden,
+    );
+    expect(forbidden.status).toHaveBeenCalledWith(403);
+    expect(getConversationById).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the conversation does not exist", async () => {
@@ -168,6 +204,26 @@ describe("conversation handlers", () => {
       },
       { conversation: { id: "conversation-2" } },
     ]);
+  });
+
+  it("requires the authenticated user to request their own conversations", async () => {
+    const unauthenticated = createResponse();
+    await getUserConversationsHandler(
+      createRequest({ params: { userId: "user-1" } }),
+      unauthenticated,
+    );
+    expect(unauthenticated.status).toHaveBeenCalledWith(401);
+
+    const forbidden = createResponse();
+    await getUserConversationsHandler(
+      createRequest({
+        params: { userId: "user-2" },
+        auth: { userId: "user-1" },
+      }),
+      forbidden,
+    );
+    expect(forbidden.status).toHaveBeenCalledWith(403);
+    expect(getUserConversations).not.toHaveBeenCalled();
   });
 
   it("returns an error when fetching user conversations fails", async () => {

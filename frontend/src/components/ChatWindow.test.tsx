@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ChatWindow from "./ChatWindow";
@@ -37,6 +37,10 @@ vi.mock("socket.io-client", () => ({
 }));
 
 describe("ChatWindow", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   beforeEach(() => {
     socketMocks.listeners.clear();
     socketMocks.on.mockClear();
@@ -127,13 +131,23 @@ describe("ChatWindow", () => {
   });
 
   it("handles message load errors as an unloaded conversation", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
     apiMocks.getConversationMessages.mockRejectedValue(new Error("failed"));
     renderWithRouter(<ChatWindow conversationId="conversation-3" />);
     await waitFor(() => expect(screen.queryByPlaceholderText("Type a message...")).not.toBeInTheDocument());
+    expect(consoleError).toHaveBeenCalledWith(
+      "Failed to load messages",
+      expect.any(Error),
+    );
   });
 
   it("handles attachments, send failure, and shift-enter", async () => {
     const user = userEvent.setup();
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
     apiMocks.getConversationMessages.mockResolvedValue({ data: [] });
     apiMocks.sendMessage.mockRejectedValue({ response: { data: { error: "Send failed" } } });
     vi.spyOn(window, "alert").mockImplementation(() => undefined);
@@ -143,6 +157,10 @@ describe("ChatWindow", () => {
     await user.type(field, "Will fail");
     await user.keyboard("{Enter}");
     await waitFor(() => expect(window.alert).toHaveBeenCalledWith("Send failed"));
+    expect(consoleError).toHaveBeenCalledWith(
+      "Failed to send message",
+      expect.objectContaining({ response: expect.any(Object) }),
+    );
   });
 
   it("handles JSON text and deleted message payloads", async () => {

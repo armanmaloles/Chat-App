@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { getUserById, isUserConversationMember } from "../db/queries";
-import { getIo } from "../socket";
+import { getIoIfInitialized } from "../socket";
 import type { SetTypingInput } from "../schemas/typing.schema";
 import { getTypingUsers, setTypingUser } from "../services/typing";
 
@@ -16,8 +16,11 @@ const getConversationId = (req: Request) =>
     : req.params.conversationId;
 
 const broadcastTypingUsers = async (conversationId: string) => {
+  const io = getIoIfInitialized();
+  if (!io) return;
+
   const typingUsers = await getTypingUsers(conversationId);
-  getIo().to(conversationId).emit("typing.updated", typingUsers);
+  io.to(conversationId).emit("typing.updated", typingUsers);
 };
 
 export const setTypingStatusHandler = async (req: Request, res: Response) => {

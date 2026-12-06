@@ -43,7 +43,7 @@ export const getCachedOrLoad = async <T>(
 };
 
 export const invalidateCacheKeys = async (...keys: string[]) => {
-  if (!redisClient || keys.length === 0) return;
+  if (redisClient?.status !== "ready" || keys.length === 0) return;
   try {
     await redisClient.del(...keys);
   } catch (error) {

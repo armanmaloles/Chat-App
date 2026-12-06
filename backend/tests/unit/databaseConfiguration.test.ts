@@ -16,7 +16,13 @@ vi.mock("pg", async () => {
   const { EventEmitter } = await import("node:events");
 
   class Pool extends EventEmitter {
+    options: Record<string, unknown>;
     end = vi.fn().mockResolvedValue(undefined);
+
+    constructor(options: Record<string, unknown>) {
+      super();
+      this.options = options;
+    }
   }
 
   return { Pool };
@@ -62,6 +68,18 @@ describe("database module configuration", () => {
     const databaseModule = await import("../../src/db/index");
 
     expect(databaseModule.pool).toBeDefined();
+    await databaseModule.closeDatabasePool();
+  });
+
+  it("preserves existing query parameters when adding production SSL options", async () => {
+    process.env.NODE_ENV = "production";
+    process.env.DATABASE_URL = "postgres://user:pass@localhost/db?connect_timeout=5";
+
+    const databaseModule = await import("../../src/db/index");
+
+    expect(databaseModule.pool.options.connectionString).toBe(
+      "postgres://user:pass@localhost/db?connect_timeout=5&uselibpqcompat=true&sslmode=require",
+    );
     await databaseModule.closeDatabasePool();
   });
 

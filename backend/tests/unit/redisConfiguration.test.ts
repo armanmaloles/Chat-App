@@ -81,6 +81,45 @@ describe("Redis connection configuration", () => {
     );
   });
 
+  it("logs Redis connection events without exposing credentials", async () => {
+    state.url = "redis://user:pass@localhost:6379";
+    const redis = await import("../../src/config/redis");
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const consoleWarn = vi
+      .spyOn(console, "warn")
+      .mockImplementation(() => undefined);
+    const client = state.clients[0];
+    const errorHandler = client.on.mock.calls.find(
+      ([event]) => event === "error",
+    )?.[1] as (error: Error) => void;
+    const reconnectHandler = client.on.mock.calls.find(
+      ([event]) => event === "reconnecting",
+    )?.[1] as () => void;
+
+    errorHandler(new Error("failed redis://user:pass@localhost:6379"));
+    reconnectHandler();
+
+    expect(consoleError).toHaveBeenCalledWith(
+      "[Redis] Connection error:",
+      "failed redis://[redacted]@localhost:6379",
+    );
+    expect(consoleWarn).toHaveBeenCalledWith("[Redis] Reconnecting");
+    expect(redis.redisClient).not.toBeNull();
+  });
+
+  it("throws when a Redis pipeline contains a command error", async () => {
+    const redis = await import("../../src/config/redis");
+
+    expect(() =>
+      redis.assertRedisPipelineSucceeded([
+        [new Error("command failed"), null],
+      ]),
+    ).toThrow("command failed");
+    expect(() => redis.assertRedisPipelineSucceeded(null)).not.toThrow();
+  });
+
   it("continues without Redis if connection attempts fail", async () => {
     state.url = "redis://localhost:6379";
     const redis = await import("../../src/config/redis");
@@ -89,5 +128,8 @@ describe("Redis connection configuration", () => {
     );
 
     await expect(redis.connectRedis()).resolves.toBe(false);
+    state.clients[0].status = "end";
+    await redis.closeRedis();
+    expect(state.clients[0].disconnect).toHaveBeenCalledOnce();
   });
 });

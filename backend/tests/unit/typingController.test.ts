@@ -15,7 +15,7 @@ import {
   getUserById,
   isUserConversationMember,
 } from "../../src/db/queries";
-import { getIo } from "../../src/socket";
+import { getIoIfInitialized } from "../../src/socket";
 import { getTypingUsers, setTypingUser } from "../../src/services/typing";
 
 const redisState = vi.hoisted(() => ({
@@ -35,7 +35,7 @@ vi.mock("../../src/db/queries", () => ({
   getUserById: vi.fn(),
   isUserConversationMember: vi.fn(),
 }));
-vi.mock("../../src/socket", () => ({ getIo: vi.fn() }));
+vi.mock("../../src/socket", () => ({ getIoIfInitialized: vi.fn() }));
 
 const createRequest = (overrides: Record<string, unknown> = {}) =>
   ({ params: {}, body: {}, ...overrides }) as unknown as Request;
@@ -51,7 +51,7 @@ beforeEach(() => {
   redisState.client = null;
   vi.mocked(isUserConversationMember).mockResolvedValue(true);
   vi.mocked(getUserById).mockResolvedValue({ name: "Arman" } as never);
-  vi.mocked(getIo).mockReturnValue({
+  vi.mocked(getIoIfInitialized).mockReturnValue({
     to: vi.fn().mockReturnThis(),
     emit: vi.fn(),
   } as never);
@@ -88,9 +88,29 @@ describe("typing status handlers", () => {
     expect(getUserById).not.toHaveBeenCalled();
   });
 
+  it("rejects requests without a conversation identifier", async () => {
+    const response = createResponse();
+
+    await setTypingStatusHandler(
+      createRequest({
+        params: { conversationId: [] },
+        auth: { userId: "auth-user" },
+        body: { isTyping: true },
+      }),
+      response,
+    );
+
+    expect(response.status).toHaveBeenCalledWith(401);
+    expect(isUserConversationMember).not.toHaveBeenCalled();
+  });
+
   it("uses the authenticated user and broadcasts the existing typing event", async () => {
     const response = createResponse();
-    const io = getIo();
+    const io = {
+      to: vi.fn().mockReturnThis(),
+      emit: vi.fn(),
+    };
+    vi.mocked(getIoIfInitialized).mockReturnValue(io as never);
 
     await setTypingStatusHandler(
       createRequest({
@@ -107,6 +127,102 @@ describe("typing status handlers", () => {
       { userId: "auth-user", userName: "Arman" },
     ]);
     expect(response.status).toHaveBeenCalledWith(200);
+  });
+
+  it("updates typing status without broadcasting when Socket.IO is unavailable", async () => {
+    vi.mocked(getIoIfInitialized).mockReturnValue(null);
+    const response = createResponse();
+
+    await setTypingStatusHandler(
+      createRequest({
+        params: { conversationId: "conversation-no-socket" },
+        auth: { userId: "auth-user" },
+        body: { isTyping: true },
+      }),
+      response,
+    );
+
+    expect(response.status).toHaveBeenCalledWith(200);
+  });
+
+  it("continues after a typing broadcast fails", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    vi.mocked(getIoIfInitialized).mockReturnValue({
+      to: vi.fn(() => {
+        throw new Error("socket unavailable");
+      }),
+    } as never);
+    const response = createResponse();
+
+    await setTypingStatusHandler(
+      createRequest({
+        params: { conversationId: "conversation-broadcast-error" },
+        auth: { userId: "auth-user" },
+        body: { isTyping: true },
+      }),
+      response,
+    );
+
+    expect(consoleError).toHaveBeenCalledWith(
+      "Failed to broadcast typing status:",
+      expect.objectContaining({ message: "socket unavailable" }),
+    );
+    expect(response.status).toHaveBeenCalledWith(200);
+  });
+
+  it("returns an error when membership lookup fails during a typing update", async () => {
+    vi.mocked(isUserConversationMember).mockRejectedValue(
+      new Error("database down"),
+    );
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const response = createResponse();
+
+    await setTypingStatusHandler(
+      createRequest({
+        params: { conversationId: "conversation-membership-error" },
+        auth: { userId: "auth-user" },
+        body: { isTyping: true },
+      }),
+      response,
+    );
+
+    expect(consoleError).toHaveBeenCalledWith(
+      "Set typing status error:",
+      expect.objectContaining({ message: "database down" }),
+    );
+    expect(response.status).toHaveBeenCalledWith(500);
+  });
+
+  it("uses email or a generic name when a user has no display name", async () => {
+    vi.mocked(getUserById).mockResolvedValueOnce({ email: "ada@example.com" } as never);
+    await setTypingStatusHandler(
+      createRequest({
+        params: { conversationId: "conversation-email-name" },
+        auth: { userId: "email-user" },
+        body: { isTyping: true },
+      }),
+      createResponse(),
+    );
+    expect(await getTypingUsers("conversation-email-name")).toEqual([
+      { userId: "email-user", userName: "ada@example.com" },
+    ]);
+
+    vi.mocked(getUserById).mockResolvedValueOnce(undefined as never);
+    await setTypingStatusHandler(
+      createRequest({
+        params: { conversationId: "conversation-unknown-name" },
+        auth: { userId: "unknown-user" },
+        body: { isTyping: true },
+      }),
+      createResponse(),
+    );
+    expect(await getTypingUsers("conversation-unknown-name")).toEqual([
+      { userId: "unknown-user", userName: "Unknown" },
+    ]);
   });
 
   it("rejects attempts to set typing status for another user", async () => {
@@ -148,6 +264,50 @@ describe("typing status handlers", () => {
     expect(response.json).toHaveBeenCalledWith([
       { userId: "user-1", userName: "Arman" },
     ]);
+  });
+
+  it("rejects unauthenticated and non-member typing status reads", async () => {
+    const unauthenticated = createResponse();
+    await getTypingStatusHandler(
+      createRequest({ params: { conversationId: "conversation-read-auth" } }),
+      unauthenticated,
+    );
+    expect(unauthenticated.status).toHaveBeenCalledWith(401);
+
+    vi.mocked(isUserConversationMember).mockResolvedValue(false);
+    const forbidden = createResponse();
+    await getTypingStatusHandler(
+      createRequest({
+        params: { conversationId: "conversation-read-forbidden" },
+        auth: { userId: "outsider" },
+      }),
+      forbidden,
+    );
+    expect(forbidden.status).toHaveBeenCalledWith(403);
+  });
+
+  it("returns an error when membership lookup fails during a typing read", async () => {
+    vi.mocked(isUserConversationMember).mockRejectedValue(
+      new Error("database down"),
+    );
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const response = createResponse();
+
+    await getTypingStatusHandler(
+      createRequest({
+        params: { conversationId: "conversation-read-error" },
+        auth: { userId: "user-1" },
+      }),
+      response,
+    );
+
+    expect(consoleError).toHaveBeenCalledWith(
+      "Get typing status error:",
+      expect.objectContaining({ message: "database down" }),
+    );
+    expect(response.status).toHaveBeenCalledWith(500);
   });
 
   it("expires typing state and keeps conversation statuses separate", async () => {
