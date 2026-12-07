@@ -294,4 +294,85 @@ describe("ChatWindow", () => {
     });
     expect(await screen.findByText("Oldest")).toBeInTheDocument();
   });
+
+  it("handles socket-created, socket-typing, and duplicate messages", async () => {
+    renderWithRouter(<ChatWindow conversationId="conversation-socket" />);
+    await waitFor(() => expect(socketMocks.listeners.has("message.created")).toBe(true));
+
+    socketMocks.listeners.get("message.created")?.({
+      id: "socket-1",
+      content: JSON.stringify({ text: "Socket hello", attachments: [{ kind: "document", fileName: "report.pdf", mimeType: "application/pdf", fileSize: 5, dataUrl: "", url: "/report.pdf" }] }),
+      sender: { id: "other", name: "Ada" },
+      conversation: { id: "conversation-socket" },
+    });
+    expect(await screen.findByText("Socket hello")).toBeInTheDocument();
+
+    socketMocks.listeners.get("message.created")?.({
+      id: "socket-1",
+      content: "Duplicate",
+      conversation: { id: "conversation-socket" },
+    });
+    expect(screen.queryByText("Duplicate")).not.toBeInTheDocument();
+
+    socketMocks.listeners.get("typing.updated")?.([
+      { userId: "other", userName: "Ada" },
+      { userId: "me", userName: "Me" },
+    ]);
+    expect(await screen.findByText("Ada is typing…")).toBeInTheDocument();
+  });
+
+  it("rejects unsupported and oversized attachments", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    vi.spyOn(window, "alert").mockImplementation(() => undefined);
+    apiMocks.getConversationMessages.mockResolvedValue({ data: [] });
+    renderWithRouter(<ChatWindow conversationId="conversation-invalid-files" />);
+    await screen.findByPlaceholderText("Type a message...");
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const user = userEvent.setup();
+
+    await user.upload(
+      input,
+      new File(["bad"], "bad.exe", { type: "application/x-msdownload" }),
+    );
+    await user.upload(
+      input,
+      new File([new Uint8Array(10 * 1024 * 1024 + 1)], "large.pdf", { type: "application/pdf" }),
+    );
+
+    await waitFor(() =>
+      expect(window.alert).toHaveBeenCalledWith(
+        "Please choose a supported file smaller than 10MB.",
+      ),
+    );
+    expect(consoleError).toHaveBeenCalledWith(
+      "Failed to prepare attachment",
+      expect.any(Error),
+    );
+  });
+
+  it("handles typing status and delete failures", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    apiMocks.getConversationMessages.mockResolvedValue({
+      data: [{ id: "own", content: "Own", sender: { id: "me", name: "Me" } }],
+    });
+    apiMocks.getTypingStatus.mockRejectedValue(new Error("typing unavailable"));
+    apiMocks.setTypingStatus.mockRejectedValue(new Error("typing update failed"));
+    apiMocks.deleteMessage.mockRejectedValue(new Error("delete failed"));
+
+    const user = userEvent.setup();
+    renderWithRouter(<ChatWindow conversationId="conversation-failures" />);
+    await screen.findByText("Own");
+    await user.type(screen.getByPlaceholderText("Type a message..."), "Hi");
+    await user.click(screen.getByRole("button", { name: "Delete message" }));
+    await waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith(
+        "Failed to delete message",
+        expect.any(Error),
+      ),
+    );
+  });
 });

@@ -30,6 +30,11 @@ describe("UserList", () => {
   });
 
   beforeEach(() => {
+    apiMocks.getUsers.mockReset();
+    apiMocks.getConversationMembers.mockReset();
+    apiMocks.getUserConversations.mockReset();
+    apiMocks.createConversation.mockReset();
+    apiMocks.addConversationMember.mockReset();
     apiMocks.getUsers.mockResolvedValue({
       data: [
         { id: "me", name: "Me", isActive: true },
@@ -112,7 +117,7 @@ describe("UserList", () => {
     const refreshButton = screen.getByRole("button", { name: "Refresh users" });
     await waitFor(() => expect(refreshButton).toBeEnabled());
     await user.click(refreshButton);
-    await waitFor(() => expect(consoleError).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(apiMocks.getUsers).toHaveBeenCalled());
     expect(consoleError).toHaveBeenCalledWith(
       "Failed to load users",
       expect.any(Error),

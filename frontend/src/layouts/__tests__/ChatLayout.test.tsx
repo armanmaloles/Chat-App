@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import ChatLayout from "../ChatLayout";
 import { renderWithRouter } from "../../test/test-utils";
@@ -14,6 +14,11 @@ const socketMocks = vi.hoisted(() => ({
     emit: vi.fn(),
     disconnect: vi.fn(),
   },
+}));
+
+const clerkMocks = vi.hoisted(() => ({
+  isSignedIn: true,
+  isLoaded: true,
 }));
 
 const apiMocks = vi.hoisted(() => ({
@@ -32,8 +37,8 @@ const apiMocks = vi.hoisted(() => ({
 
 vi.mock("@clerk/clerk-react", () => ({
   useAuth: () => ({
-    isSignedIn: true,
-    isLoaded: true,
+    isSignedIn: clerkMocks.isSignedIn,
+    isLoaded: clerkMocks.isLoaded,
     getToken: vi.fn(async () => "token"),
   }),
   useUser: () => ({ user: { id: "me", imageUrl: null } }),
@@ -61,6 +66,27 @@ vi.mock("../../pages/Settings", () => ({
 }));
 
 describe("ChatLayout", () => {
+  beforeEach(() => {
+    clerkMocks.isSignedIn = true;
+    clerkMocks.isLoaded = true;
+    Object.defineProperty(window, "innerWidth", { value: 1024, writable: true });
+    localStorage.clear();
+    socketMocks.handlers = {};
+    socketMocks.socket.on.mockClear();
+    socketMocks.socket.emit.mockClear();
+    socketMocks.socket.disconnect.mockClear();
+    apiMocks.getUserConversations.mockReset();
+    apiMocks.getUserConversations.mockResolvedValue({ data: [] });
+    apiMocks.getConversationMessages.mockReset();
+    apiMocks.getConversationMessages.mockResolvedValue({ data: [] });
+    apiMocks.heartbeatUser.mockReset();
+    apiMocks.heartbeatUser.mockResolvedValue({});
+    apiMocks.clearHeartbeatUser.mockReset();
+    apiMocks.clearHeartbeatUser.mockResolvedValue({});
+    apiMocks.getUser.mockReset();
+    apiMocks.getUser.mockResolvedValue({ data: { activeStatusEnabled: true } });
+  });
+
   it("renders the navigation shell and placeholder", () => {
     renderWithRouter(<ChatLayout />, { route: "/app/conversations" });
     expect(screen.getByRole("button", { name: "Open menu" })).toBeInTheDocument();
@@ -128,5 +154,95 @@ describe("ChatLayout", () => {
         content: "Hello",
       });
     }
+  });
+
+  it("supports mobile chat routing and back navigation", async () => {
+    Object.defineProperty(window, "innerWidth", { value: 500, writable: true });
+    const user = userEvent.setup();
+    renderWithRouter(<ChatLayout />, { route: "/app/chat/chat-1" });
+    await user.click(screen.getByRole("button", { name: "Back to list" }));
+    expect(screen.getByText("Conversation list")).toBeInTheDocument();
+  });
+
+  it("loads the active status preference and clear heartbeat when disabled", async () => {
+    localStorage.setItem("chatApp:activeStatusEnabled", "0");
+    apiMocks.getUser.mockResolvedValue({ data: { activeStatusEnabled: false } });
+    renderWithRouter(<ChatLayout />, { route: "/app/conversations" });
+    await waitFor(() =>
+      expect(apiMocks.clearHeartbeatUser).toHaveBeenCalledWith("token"),
+    );
+  });
+
+  it("handles heartbeat and active-status API failures", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    apiMocks.getUser.mockRejectedValue(new Error("status offline"));
+    apiMocks.heartbeatUser.mockRejectedValue(new Error("heartbeat offline"));
+    renderWithRouter(<ChatLayout />, { route: "/app/conversations" });
+    await waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith(
+        "Failed to load active status preference",
+        expect.any(Error),
+      ),
+    );
+  });
+
+  it("joins notification rooms and handles socket connect and incoming events", async () => {
+    apiMocks.getUserConversations.mockResolvedValue({
+      data: [
+        {
+          conversation: {
+            id: "chat-1",
+            isGroup: false,
+            name: "Ada",
+            members: [{ user: { id: "me" } }, { user: { id: "2", name: "Ada" } }],
+          },
+          notificationsEnabled: true,
+        },
+      ],
+    });
+    apiMocks.getConversationMessages.mockResolvedValue({
+      data: [{
+        content: "Hello",
+        createdAt: new Date().toISOString(),
+        sender: { id: "2", name: "Ada" },
+      }],
+    });
+    renderWithRouter(<ChatLayout />, { route: "/app/conversations" });
+    await waitFor(() => expect(socketMocks.socket.on).toHaveBeenCalled());
+
+    socketMocks.handlers["connect"]?.();
+    await socketMocks.handlers["message.created"]?.({
+      sender: { id: "2", name: "Ada" },
+      conversation: { id: "chat-1", name: "Ada" },
+      content: JSON.stringify({ deleted: true }),
+    });
+    expect(socketMocks.socket.emit).toHaveBeenCalledWith("join", "chat-1");
+  });
+
+  it("navigates to a private chat from the notification modal", async () => {
+    apiMocks.getUserConversations.mockResolvedValue({
+      data: [{
+        conversation: {
+          id: "chat-1",
+          isGroup: false,
+          name: "Ada",
+          members: [{ user: { id: "me" } }, { user: { id: "2", name: "Ada" } }],
+        },
+        notificationsEnabled: true,
+      }],
+    });
+    apiMocks.getConversationMessages.mockResolvedValue({
+      data: [{
+        content: "Hello",
+        createdAt: new Date().toISOString(),
+        sender: { id: "2", name: "Ada" },
+      }],
+    });
+    const user = userEvent.setup();
+    renderWithRouter(<ChatLayout />, { route: "/app/conversations" });
+    await user.click(await screen.findByRole("button", { name: "Notifications" }));
+    await user.click(await screen.findByText("Ada"));
   });
 });

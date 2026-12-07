@@ -47,7 +47,7 @@
 - Node.js
 
 ### Database
-- PostgreSQL
+- PostgreSQL hosted by Neon
 
 ### ORM
 - Drizzle ORM
