@@ -41,9 +41,39 @@ describe("MessageBubble", () => {
         ]}
       />,
     );
-    expect(screen.getByAltText("photo.png")).toBeInTheDocument();
-    expect(document.querySelector("video")).toBeInTheDocument();
+    expect(screen.getByAltText("photo.png")).toHaveClass(
+      "message-bubble__media",
+      "message-bubble__media--image",
+    );
+    expect(document.querySelector("video")).toHaveClass(
+      "message-bubble__media",
+      "message-bubble__media--video",
+    );
     expect(screen.getByRole("link", { name: /notes\.pdf/i })).toBeInTheDocument();
+  });
+
+  it("opens a larger image preview and closes it with Escape or the close button", async () => {
+    const user = userEvent.setup();
+    render(
+      <MessageBubble
+        author="Ada"
+        content=""
+        attachments={[
+          { kind: "image", mimeType: "image/png", fileName: "photo.png", fileSize: 2048, dataUrl: "image-data", extension: "png" },
+        ]}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "View larger image: photo.png" }));
+    expect(screen.getByRole("dialog", { name: "Image preview: photo.png" })).toBeInTheDocument();
+    expect(screen.getAllByAltText("photo.png")).toHaveLength(2);
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Image preview: photo.png" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "View larger image: photo.png" }));
+    await user.click(screen.getByRole("button", { name: "Close preview" }));
+    expect(screen.queryByRole("dialog", { name: "Image preview: photo.png" })).not.toBeInTheDocument();
   });
 
   it("handles missing optional properties", () => {

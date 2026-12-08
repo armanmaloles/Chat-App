@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 type MessageAttachment = {
   kind: "image" | "video" | "document";
   mimeType: string;
@@ -23,6 +25,19 @@ type MessageBubbleProps = {
 };
 
 const MessageBubble = ({ author, content, avatarUrl, attachments, createdAt, isOwn = false, deleted = false, onDelete, isSystemMessage = false, showAuthor = true }: MessageBubbleProps) => {
+  const [imagePreview, setImagePreview] = useState<{ src: string; alt: string } | null>(null);
+
+  useEffect(() => {
+    if (!imagePreview) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setImagePreview(null);
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [imagePreview]);
+
   const formatBubbleTime = (dateString?: string) => {
     if (!dateString) return "";
     const date = new Date(dateString);
@@ -113,9 +128,30 @@ const MessageBubble = ({ author, content, avatarUrl, attachments, createdAt, isO
                 {attachments.map((attachment, index) => (
                   <div key={`${attachment.fileName}-${index}`}>
                     {attachment.kind === "image" ? (
-                      <img src={attachment.url || attachment.dataUrl} alt={attachment.fileName} style={{ maxWidth: "100%", borderRadius: "0.75rem", display: "block" }} />
+                      <button
+                        type="button"
+                        aria-label={`View larger image: ${attachment.fileName}`}
+                        title="View larger image"
+                        className="message-bubble__image-button"
+                        onClick={() =>
+                          setImagePreview({
+                            src: attachment.url || attachment.dataUrl,
+                            alt: attachment.fileName,
+                          })
+                        }
+                      >
+                        <img
+                          src={attachment.url || attachment.dataUrl}
+                          alt={attachment.fileName}
+                          className="message-bubble__media message-bubble__media--image"
+                        />
+                      </button>
                     ) : attachment.kind === "video" ? (
-                      <video src={attachment.url || attachment.dataUrl} controls style={{ maxWidth: "100%", borderRadius: "0.75rem", display: "block" }} />
+                      <video
+                        src={attachment.url || attachment.dataUrl}
+                        controls
+                        className="message-bubble__media message-bubble__media--video"
+                      />
                     ) : (
                       <a
                         href={attachment.url || attachment.dataUrl}
@@ -134,6 +170,34 @@ const MessageBubble = ({ author, content, avatarUrl, attachments, createdAt, isO
         </div>
       </div>
 
+      {imagePreview && (
+        <div
+          className="message-image-preview"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Image preview: ${imagePreview.alt}`}
+        >
+          <button
+            type="button"
+            className="message-image-preview__backdrop"
+            aria-label="Close image preview"
+            onClick={() => setImagePreview(null)}
+          />
+          <button
+            type="button"
+            className="message-image-preview__close"
+            aria-label="Close preview"
+            onClick={() => setImagePreview(null)}
+          >
+            ×
+          </button>
+          <img
+            src={imagePreview.src}
+            alt={imagePreview.alt}
+            className="message-image-preview__image"
+          />
+        </div>
+      )}
     </div>
   );
 };
