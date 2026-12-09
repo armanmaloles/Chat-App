@@ -1,0 +1,94 @@
+name: End-to-end tests
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playwright:
+    name: Playwright E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: chatapp_e2e
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d chatapp_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql://postgres@localhost:5432/chatapp_e2e
+      PORT: 3001
+      FRONTEND_URL: http://localhost:5173
+      E2E_BASE_URL: http://localhost:5173
+      E2E_BACKEND_URL: http://localhost:3001
+      E2E_AUTH_STATE_A: e2e/test-data/auth-a.json
+      E2E_AUTH_STATE_B: e2e/test-data/auth-b.json
+      VITE_API_URL: http://localhost:3001/api
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Playwright browsers and system dependencies
+        run: npx playwright install --with-deps
+
+      - name: Initialize disposable E2E database
+        run: npm run db:push
+
+      - name: Run Playwright tests
+        run: npm run test:e2e
+        env:
+          E2E_TEST_USER_A_EMAIL: ${{ secrets.E2E_TEST_USER_A_EMAIL }}
+          E2E_TEST_USER_B_EMAIL: ${{ secrets.E2E_TEST_USER_B_EMAIL }}
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+          CLERK_PUBLISHABLE_KEY: ${{ secrets.E2E_CLERK_PUBLISHABLE_KEY }}
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.E2E_CLERK_PUBLISHABLE_KEY }}
+
+      - name: Upload Playwright reports and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ github.run_id }}
+          path: |
+            backend/playwright-report/
+            backend/test-results/
+          if-no-files-found: warn
+          retention-days: 14
