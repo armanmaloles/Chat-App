@@ -39,7 +39,7 @@ jobs:
       run:
         working-directory: backend
     env:
-      DATABASE_URL: postgresql://postgres@localhost:5432/chatapp_e2e
+      DATABASE_URL: postgresql://postgres@localhost:5432/chatapp_e2e?sslmode=disable
       PORT: 3001
       FRONTEND_URL: http://localhost:5173
       E2E_BASE_URL: http://localhost:5173

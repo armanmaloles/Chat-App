@@ -20,6 +20,10 @@ const dbConnectionString = (() => {
     return connectionString;
   }
 
+  if (/[?&]sslmode=/i.test(connectionString)) {
+    return connectionString;
+  }
+
   return connectionString.includes("?")
     ? `${connectionString}&uselibpqcompat=true&sslmode=require`
     : `${connectionString}?uselibpqcompat=true&sslmode=require`;

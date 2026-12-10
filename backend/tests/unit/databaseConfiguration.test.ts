@@ -83,6 +83,19 @@ describe("database module configuration", () => {
     await databaseModule.closeDatabasePool();
   });
 
+  it("respects an explicit SSL mode in the PostgreSQL URL", async () => {
+    process.env.NODE_ENV = "production";
+    process.env.DATABASE_URL =
+      "postgres://user:pass@localhost/db?sslmode=disable";
+
+    const databaseModule = await import("../../src/db/index");
+
+    expect(databaseModule.pool.options.connectionString).toBe(
+      "postgres://user:pass@localhost/db?sslmode=disable",
+    );
+    await databaseModule.closeDatabasePool();
+  });
+
   it("does not modify test PostgreSQL URLs", async () => {
     process.env.NODE_ENV = "test";
     process.env.DATABASE_URL =
