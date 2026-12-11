@@ -43,10 +43,22 @@ export default async function setupClerkSessions() {
       const page = await context.newPage();
 
       await page.goto('/');
+      const userSyncResponsePromise = page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/api/users/upsert') &&
+          response.request().method() === 'POST',
+      );
       await clerk.signIn({
         page,
         emailAddress: account.email!,
       });
+      const userSyncResponse = await userSyncResponsePromise;
+      if (!userSyncResponse.ok()) {
+        throw new Error(
+          `Failed to sync E2E user: ${userSyncResponse.status()} ${userSyncResponse.statusText()}`,
+        );
+      }
+
       await page.goto('/app/conversations');
       await expect(page).toHaveURL(/\/app\/conversations/);
 
