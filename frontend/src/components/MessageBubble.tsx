@@ -20,12 +20,25 @@ type MessageBubbleProps = {
   deleted?: boolean;
   deletedByName?: string;
   onDelete?: () => void;
+  onDownloadAttachment?: (attachmentIndex: number) => void;
+  onPreviewAttachment?: (attachmentIndex: number) => void;
   isSystemMessage?: boolean;
   showAuthor?: boolean;
 };
 
-const MessageBubble = ({ author, content, avatarUrl, attachments, createdAt, isOwn = false, deleted = false, onDelete, isSystemMessage = false, showAuthor = true }: MessageBubbleProps) => {
-  const [imagePreview, setImagePreview] = useState<{ src: string; alt: string } | null>(null);
+const getAttachmentDownloadUrl = (source: string) => {
+  if (!/^https:\/\/res\.cloudinary\.com\/[^/]+\/(?:image|video)\/upload\//.test(source)) {
+    return source;
+  }
+  return source.replace("/upload/", "/upload/fl_attachment/");
+};
+
+const MessageBubble = ({ author, content, avatarUrl, attachments, createdAt, isOwn = false, deleted = false, onDelete, onDownloadAttachment, onPreviewAttachment, isSystemMessage = false, showAuthor = true }: MessageBubbleProps) => {
+  const [imagePreview, setImagePreview] = useState<{
+    src: string;
+    alt: string;
+    attachmentIndex: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!imagePreview) return;
@@ -137,6 +150,7 @@ const MessageBubble = ({ author, content, avatarUrl, attachments, createdAt, isO
                           setImagePreview({
                             src: attachment.url || attachment.dataUrl,
                             alt: attachment.fileName,
+                            attachmentIndex: index,
                           })
                         }
                       >
@@ -153,14 +167,30 @@ const MessageBubble = ({ author, content, avatarUrl, attachments, createdAt, isO
                         className="message-bubble__media message-bubble__media--video"
                       />
                     ) : (
-                      <a
-                        href={attachment.url || attachment.dataUrl}
-                        download={attachment.fileName}
-                        className={`message-bubble__attachment${isOwn ? " message-bubble__attachment--own" : ""}`}
-                      >
-                        <strong>{attachment.fileName}</strong>
-                        <span>{attachment.extension.toUpperCase()} • {(attachment.fileSize / 1024).toFixed(1)} KB</span>
-                      </a>
+                      <div className="message-bubble__document-attachment">
+                        <a
+                          href={getAttachmentDownloadUrl(attachment.url || attachment.dataUrl)}
+                          download={attachment.fileName}
+                          className={`message-bubble__attachment${isOwn ? " message-bubble__attachment--own" : ""}`}
+                          aria-label={`Download ${attachment.fileName}`}
+                          onClick={onDownloadAttachment ? (event) => {
+                            event.preventDefault();
+                            onDownloadAttachment(index);
+                          } : undefined}
+                        >
+                          <strong>{attachment.fileName}</strong>
+                          <span>{attachment.extension.toUpperCase()} • {(attachment.fileSize / 1024).toFixed(1)} KB</span>
+                        </a>
+                        {onPreviewAttachment && (
+                          <button
+                            type="button"
+                            className="message-bubble__preview-action"
+                            onClick={() => onPreviewAttachment(index)}
+                          >
+                            Preview pages
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 ))}
@@ -191,6 +221,18 @@ const MessageBubble = ({ author, content, avatarUrl, attachments, createdAt, isO
           >
             ×
           </button>
+          <a
+            href={getAttachmentDownloadUrl(imagePreview.src)}
+            download={imagePreview.alt}
+            className="message-image-preview__download"
+            aria-label={`Download ${imagePreview.alt}`}
+            onClick={onDownloadAttachment ? (event) => {
+              event.preventDefault();
+              onDownloadAttachment(imagePreview.attachmentIndex);
+            } : undefined}
+          >
+            Download
+          </a>
           <img
             src={imagePreview.src}
             alt={imagePreview.alt}

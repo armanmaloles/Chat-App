@@ -4,12 +4,15 @@ import {
   getConversationMessages,
   sendMessage,
   deleteMessage,
+  downloadMessageAttachment,
+  previewMessageAttachment,
   setTypingStatus,
   getTypingStatus,
 } from "../lib/api";
 import { io, type Socket } from "socket.io-client";
 import MessageBubble from "./MessageBubble";
 import MessageInput from "./MessageInput";
+import DocumentPreview from "./DocumentPreview";
 
 type MessageAttachment = {
   kind: "image" | "video" | "document";
@@ -134,6 +137,11 @@ const ChatWindow = ({
   isGroupConversation?: boolean;
 }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [documentPreview, setDocumentPreview] = useState<{
+    requestId: number;
+    fileName: string;
+    data?: Blob;
+  } | null>(null);
   const [draft, setDraft] = useState("");
   const [pendingAttachmentsByConversation, setPendingAttachmentsByConversation] = useState<Record<string, MessageAttachment[]>>({});
   const [isSending, setIsSending] = useState(false);
@@ -149,6 +157,7 @@ const ChatWindow = ({
   const { getToken } = useAuth();
   const { user } = useUser();
   const socketRef = useRef<Socket | null>(null);
+  const previewRequestRef = useRef(0);
 
   const markConversationRead = (conversationId?: string) => {
     if (!conversationId) return;
@@ -608,6 +617,65 @@ const ChatWindow = ({
     }
   };
 
+  const handleDownloadAttachment = async (
+    messageId: string,
+    attachmentIndex: number,
+    fileName: string,
+  ) => {
+    try {
+      const token = await getToken();
+      const response = await downloadMessageAttachment(
+        messageId,
+        attachmentIndex,
+        token,
+      );
+      const objectUrl = window.URL.createObjectURL(response.data);
+      const downloadLink = document.createElement("a");
+      downloadLink.href = objectUrl;
+      downloadLink.download = fileName;
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 1000);
+    } catch (error) {
+      console.error("Failed to download attachment", error);
+      window.alert("Failed to download attachment. Please try again.");
+    }
+  };
+
+  const handlePreviewAttachment = async (
+    messageId: string,
+    attachmentIndex: number,
+    fileName: string,
+  ) => {
+    const requestId = previewRequestRef.current + 1;
+    previewRequestRef.current = requestId;
+    setDocumentPreview({ requestId, fileName });
+
+    try {
+      const token = await getToken();
+      const response = await previewMessageAttachment(
+        messageId,
+        attachmentIndex,
+        token,
+      );
+      if (requestId === previewRequestRef.current) {
+        setDocumentPreview({ requestId, fileName, data: response.data });
+      }
+    } catch (error) {
+      console.error("Failed to preview attachment", error);
+      if (requestId === previewRequestRef.current) {
+        setDocumentPreview(null);
+        window.alert("Failed to prepare document preview. Please try again.");
+      }
+    }
+  };
+
+  const closeDocumentPreview = () => {
+    previewRequestRef.current += 1;
+    setDocumentPreview(null);
+  };
+
   const handleSend = async () => {
     if ((!draft.trim() && currentPendingAttachments.length === 0) || !conversationId || !user?.id) return;
 
@@ -716,6 +784,23 @@ const ChatWindow = ({
               content={message.content}
               avatarUrl={message.avatarUrl}
               attachments={message.attachments}
+              onDownloadAttachment={(attachmentIndex) =>
+                void handleDownloadAttachment(
+                  message.id,
+                  attachmentIndex,
+                  message.attachments?.[attachmentIndex]?.fileName || "download",
+                )
+              }
+              onPreviewAttachment={(attachmentIndex) => {
+                const attachment = message.attachments?.[attachmentIndex];
+                if (attachment) {
+                  void handlePreviewAttachment(
+                    message.id,
+                    attachmentIndex,
+                    attachment.fileName,
+                  );
+                }
+              }}
               createdAt={message.createdAt}
               isOwn={message.senderId === user?.id}
               deleted={message.deleted}
@@ -728,6 +813,14 @@ const ChatWindow = ({
         )}
         <div ref={messagesEndRef} />
       </div>
+      {documentPreview && (
+        <DocumentPreview
+          key={documentPreview.requestId}
+          fileName={documentPreview.fileName}
+          data={documentPreview.data}
+          onClose={closeDocumentPreview}
+        />
+      )}
       <div className="chat-window__footer">
         {typingUsers.length > 0 && (
           <div className="chat-window__typing-indicator">

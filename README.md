@@ -12,6 +12,7 @@
 ### 💬 Private Messaging
 - Send and receive messages in one-on-one conversations.
 - Send files, images, and videos in conversations.
+- Preview PDF, Word, and PowerPoint pages, and browse Excel worksheets before downloading.
 - View message timestamps and last message previews.
 - Unseen conversation indicators for unread messages.
 - Real-time typing indicators to show when another user is typing.

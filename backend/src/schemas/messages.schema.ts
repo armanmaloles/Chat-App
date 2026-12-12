@@ -73,6 +73,13 @@ export const messageIdParamsSchema = z
   .object({ messageId: z.string().uuid() })
   .strict();
 
+export const messageAttachmentParamsSchema = z
+  .object({
+    messageId: z.string().uuid(),
+    attachmentIndex: z.coerce.number().int().min(0),
+  })
+  .strict();
+
 export const conversationMessagesParamsSchema = z
   .object({ conversationId: z.string().uuid() })
   .strict();

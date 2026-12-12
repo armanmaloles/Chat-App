@@ -9,6 +9,8 @@ const apiMocks = vi.hoisted(() => ({
   getTypingStatus: vi.fn(),
   sendMessage: vi.fn(),
   deleteMessage: vi.fn(),
+  downloadMessageAttachment: vi.fn(),
+  previewMessageAttachment: vi.fn(),
   setTypingStatus: vi.fn(),
   getToken: vi.fn(async () => "token"),
 }));
@@ -58,6 +60,45 @@ describe("ChatWindow", () => {
     renderWithRouter(<ChatWindow conversationId="conversation-1" />);
     expect(await screen.findByText("Hello")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Type a message...")).toBeInTheDocument();
+  });
+
+  it("requests and opens a document page preview", async () => {
+    const user = userEvent.setup();
+    apiMocks.getConversationMessages.mockResolvedValueOnce({
+      data: [
+        {
+          id: "document-message",
+          content: JSON.stringify({
+            attachments: [
+              {
+                kind: "document",
+                mimeType: "application/pdf",
+                fileName: "report.pdf",
+                fileSize: 1024,
+                dataUrl: "",
+                url: "https://res.cloudinary.com/demo/image/upload/report.pdf",
+                extension: "pdf",
+              },
+            ],
+          }),
+          sender: { id: "other", name: "Ada" },
+          createdAt: "2024-01-01T12:00:00Z",
+        },
+      ],
+    });
+    apiMocks.previewMessageAttachment.mockResolvedValueOnce({
+      data: undefined,
+    });
+
+    renderWithRouter(<ChatWindow conversationId="conversation-preview" />);
+    await user.click(await screen.findByRole("button", { name: "Preview pages" }));
+
+    expect(apiMocks.previewMessageAttachment).toHaveBeenCalledWith(
+      "document-message",
+      0,
+      "token",
+    );
+    expect(await screen.findByRole("dialog", { name: "Pages preview: report.pdf" })).toBeInTheDocument();
   });
 
   it("joins the conversation room after the socket connects", async () => {

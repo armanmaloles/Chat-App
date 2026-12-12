@@ -11,6 +11,8 @@ import { getIo } from "../socket";
 import { cacheKeys, getCachedOrLoad, invalidateConversationCaches } from "../services/cache";
 import { v2 as cloudinary } from "cloudinary";
 import { ENV } from "../config/env";
+import { downloadCloudinaryAttachment } from "../services/cloudinaryAttachments";
+import { convertDocumentToPdf } from "../services/documentPreview";
 import {
   allowedMimeTypes,
   MAX_ATTACHMENT_SIZE,
@@ -147,7 +149,169 @@ const uploadAttachment = async (attachment: AttachmentInput) => {
     extension: attachment.fileName?.split(".").pop()?.toLowerCase() ?? "",
     url: result.secure_url,
     publicId: result.public_id,
+    assetId: result.asset_id,
+    resourceType: result.resource_type,
   };
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const safeDownloadFileName = (fileName: string) =>
+  fileName.replace(/[\\/\r\n"]/g, "_") || "download";
+
+type AttachmentLookupResult =
+  | { attachment: Record<string, unknown> }
+  | { status: 403 | 404; error: string };
+
+const getMessageAttachmentForMember = async (
+  messageId: string,
+  attachmentIndex: number,
+  userId: string,
+): Promise<AttachmentLookupResult> => {
+  const message = await getMessageById(messageId);
+  if (!message) return { status: 404, error: "Message not found" };
+  if (!message.conversationId || !(await isUserConversationMember(message.conversationId, userId))) {
+    return { status: 403, error: "Forbidden" };
+  }
+
+  let parsedContent: unknown;
+  try {
+    parsedContent = JSON.parse(message.content);
+  } catch {
+    return { status: 404, error: "Attachment not found" };
+  }
+  if (!isRecord(parsedContent)) {
+    return { status: 404, error: "Attachment not found" };
+  }
+
+  const attachments = Array.isArray(parsedContent.attachments)
+    ? parsedContent.attachments
+    : parsedContent.attachment
+      ? [parsedContent.attachment]
+      : [];
+  const selectedAttachment = attachments[attachmentIndex];
+  if (!isRecord(selectedAttachment)) {
+    return { status: 404, error: "Attachment not found" };
+  }
+  return { attachment: selectedAttachment };
+};
+
+const getAttachmentFileName = (attachment: Record<string, unknown>) =>
+  typeof attachment.fileName === "string"
+    ? safeDownloadFileName(attachment.fileName)
+    : "download";
+
+const getAttachmentMimeType = (attachment: Record<string, unknown>) =>
+  typeof attachment.mimeType === "string"
+    ? attachment.mimeType
+    : "application/octet-stream";
+
+const getAttachmentFromRequest = async (
+  req: Request,
+  res: Response,
+) => {
+  const userId = (req as ClerkRequest).auth?.userId;
+  if (!userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return undefined;
+  }
+
+  const messageId = Array.isArray(req.params.messageId)
+    ? req.params.messageId[0]
+    : req.params.messageId;
+  const attachmentIndex = Number(req.params.attachmentIndex);
+  const result = await getMessageAttachmentForMember(
+    messageId,
+    attachmentIndex,
+    userId,
+  );
+  if ("error" in result) {
+    res.status(result.status).json({ error: result.error });
+    return undefined;
+  }
+  return result.attachment;
+};
+
+export const downloadMessageAttachmentHandler = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const attachment = await getAttachmentFromRequest(req, res);
+    if (!attachment) return;
+
+    const fileName = getAttachmentFileName(attachment);
+    const fileBuffer = await downloadCloudinaryAttachment(attachment, fileName);
+    res.type(getAttachmentMimeType(attachment));
+    res.attachment(fileName);
+    return res.status(200).send(fileBuffer);
+  } catch (error) {
+    console.error("Download attachment error:", error);
+    const status = error instanceof Error && error.message === "Cloudinary is not configured"
+      ? 503
+      : 502;
+    return res.status(status).json({
+      error: status === 503 ? "Cloudinary is not configured" : "Failed to download attachment",
+    });
+  }
+};
+
+const previewableMimeTypes = new Set([
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/csv",
+]);
+
+const browserPreviewMimeTypes = new Set([
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+]);
+
+export const previewMessageAttachmentHandler = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const attachment = await getAttachmentFromRequest(req, res);
+    if (!attachment) return;
+
+    const mimeType = getAttachmentMimeType(attachment);
+    if (!previewableMimeTypes.has(mimeType)) {
+      return res.status(415).json({ error: "This file type cannot be previewed" });
+    }
+
+    const fileName = getAttachmentFileName(attachment);
+    const fileBuffer = await downloadCloudinaryAttachment(attachment, fileName);
+    if (browserPreviewMimeTypes.has(mimeType)) {
+      res.type(mimeType);
+      return res.status(200).send(fileBuffer);
+    }
+
+    const previewBuffer = mimeType === "application/pdf"
+      ? fileBuffer
+      : await convertDocumentToPdf(fileBuffer, fileName);
+
+    res.type("application/pdf");
+    res.setHeader("Content-Disposition", 'inline; filename="preview.pdf"');
+    return res.status(200).send(previewBuffer);
+  } catch (error) {
+    console.error("Preview attachment error:", error);
+    const status = error instanceof Error && error.message === "Cloudinary is not configured"
+      ? 503
+      : 502;
+    return res.status(status).json({
+      error: status === 503
+        ? "Cloudinary is not configured"
+        : "Failed to generate document preview",
+    });
+  }
 };
 
 export const createMessageHandler = async (req: Request, res: Response) => {

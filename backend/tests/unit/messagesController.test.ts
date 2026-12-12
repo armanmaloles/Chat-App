@@ -4,10 +4,13 @@ import {
   createMessageHandler,
   decodeMessageCursor,
   deleteMessageHandler,
+  downloadMessageAttachmentHandler,
   encodeMessageCursor,
   getConversationMessagesHandler,
   getMessageHandler,
+  previewMessageAttachmentHandler,
 } from "../../src/controllers/messagesController";
+import { convertDocumentToPdf } from "../../src/services/documentPreview";
 import {
   deleteMessage,
   getConversationMessages,
@@ -34,6 +37,9 @@ vi.mock("../../src/db/queries", () => ({
   isUserConversationMember: vi.fn(),
 }));
 vi.mock("../../src/config/redis", () => ({ redisClient: null }));
+vi.mock("../../src/services/documentPreview", () => ({
+  convertDocumentToPdf: vi.fn(),
+}));
 
 vi.mock("../../src/socket", () => ({
   getIo: vi.fn(),
@@ -47,6 +53,11 @@ vi.mock("cloudinary", () => ({
   v2: {
     config: vi.fn(),
     uploader: { upload: vi.fn() },
+    api: { resource: vi.fn() },
+    utils: {
+      api_sign_request: vi.fn(),
+      api_url: vi.fn(() => "https://api.cloudinary.com/v1_1/test-cloud/asset/download"),
+    },
   },
 }));
 
@@ -57,6 +68,10 @@ const createResponse = () =>
   ({
     status: vi.fn().mockReturnThis(),
     json: vi.fn(),
+    send: vi.fn(),
+    type: vi.fn().mockReturnThis(),
+    attachment: vi.fn().mockReturnThis(),
+    setHeader: vi.fn(),
   }) as unknown as Response;
 
 beforeEach(() => {
@@ -301,6 +316,8 @@ describe("createMessageHandler", () => {
     vi.mocked(cloudinary.uploader.upload).mockResolvedValue({
       secure_url: "https://example.test/image.png",
       public_id: "image-1",
+      asset_id: "asset-1",
+      resource_type: "image",
     } as never);
     vi.mocked(sendMessage).mockResolvedValue({ id: "message-1" } as never);
     vi.mocked(getIo).mockImplementation(() => {
@@ -343,6 +360,8 @@ describe("createMessageHandler", () => {
               extension: "png",
               url: "https://example.test/image.png",
               publicId: "image-1",
+              assetId: "asset-1",
+              resourceType: "image",
             },
           ],
         }),
@@ -447,6 +466,230 @@ describe("createMessageHandler", () => {
 });
 
 describe("message retrieval and deletion handlers", () => {
+  it("downloads attachments through Cloudinary's signed API for conversation members", async () => {
+    Object.assign(cloudinaryEnv, {
+      CLOUDINARY_CLOUD_NAME: "test-cloud",
+      CLOUDINARY_API_KEY: "test-key",
+      CLOUDINARY_API_SECRET: "test-secret",
+    });
+    vi.mocked(getMessageById).mockResolvedValue({
+      conversationId: "conversation-1",
+      content: JSON.stringify({
+        attachments: [
+          {
+            fileName: "report.pdf",
+            mimeType: "application/pdf",
+            publicId: "messages/report",
+            url: "https://res.cloudinary.com/test-cloud/image/upload/v123/messages/report.pdf",
+          },
+        ],
+      }),
+    } as never);
+    vi.mocked(cloudinary.api.resource).mockResolvedValue({
+      asset_id: "asset-1",
+    } as never);
+    vi.mocked(cloudinary.utils.api_sign_request).mockReturnValue("signed");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(new Uint8Array([1, 2, 3])),
+    );
+    const response = createResponse();
+
+    await downloadMessageAttachmentHandler(
+      createRequest({
+        params: {
+          messageId: "123e4567-e89b-42d3-a456-426614174000",
+          attachmentIndex: "0",
+        },
+        auth: { userId: "user-1" },
+      }),
+      response,
+    );
+
+    expect(cloudinary.utils.api_sign_request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        asset_id: "asset-1",
+        attachment: true,
+        target_filename: "report.pdf",
+      }),
+      "test-secret",
+    );
+    expect(cloudinary.api.resource).toHaveBeenCalledWith(
+      "messages/report",
+      { resource_type: "image", type: "upload" },
+    );
+    const requestedUrl = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(requestedUrl.pathname).toBe("/v1_1/test-cloud/asset/download");
+    expect(requestedUrl.searchParams.get("api_key")).toBe("test-key");
+    expect(requestedUrl.searchParams.get("signature")).toBe("signed");
+    expect(response.type).toHaveBeenCalledWith("application/pdf");
+    expect(response.attachment).toHaveBeenCalledWith("report.pdf");
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(response.send).toHaveBeenCalledWith(Buffer.from([1, 2, 3]));
+    fetchMock.mockRestore();
+  });
+
+  it("rejects attachment downloads for non-members", async () => {
+    vi.mocked(getMessageById).mockResolvedValue({
+      conversationId: "conversation-1",
+      content: JSON.stringify({ attachments: [{ assetId: "asset-1" }] }),
+    } as never);
+    vi.mocked(isUserConversationMember).mockResolvedValue(false);
+    const response = createResponse();
+
+    await downloadMessageAttachmentHandler(
+      createRequest({
+        params: {
+          messageId: "123e4567-e89b-42d3-a456-426614174000",
+          attachmentIndex: "0",
+        },
+        auth: { userId: "user-2" },
+      }),
+      response,
+    );
+
+    expect(response.status).toHaveBeenCalledWith(403);
+    expect(cloudinary.utils.api_sign_request).not.toHaveBeenCalled();
+  });
+
+  it("converts presentation documents to PDF for page previews", async () => {
+    Object.assign(cloudinaryEnv, {
+      CLOUDINARY_CLOUD_NAME: "test-cloud",
+      CLOUDINARY_API_KEY: "test-key",
+      CLOUDINARY_API_SECRET: "test-secret",
+    });
+    const sourceBuffer = Buffer.from([1, 2, 3]);
+    const pdfBuffer = Buffer.from("%PDF-preview");
+    vi.mocked(getMessageById).mockResolvedValue({
+      conversationId: "conversation-1",
+      content: JSON.stringify({
+        attachments: [
+          {
+            assetId: "asset-pptx",
+            fileName: "slides.pptx",
+            mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          },
+        ],
+      }),
+    } as never);
+    vi.mocked(convertDocumentToPdf).mockResolvedValue(pdfBuffer);
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(sourceBuffer),
+    );
+    const response = createResponse();
+
+    await previewMessageAttachmentHandler(
+      createRequest({
+        params: {
+          messageId: "123e4567-e89b-42d3-a456-426614174000",
+          attachmentIndex: "0",
+        },
+        auth: { userId: "user-1" },
+      }),
+      response,
+    );
+
+    expect(convertDocumentToPdf).toHaveBeenCalledWith(
+      sourceBuffer,
+      "slides.pptx",
+    );
+    expect(response.type).toHaveBeenCalledWith("application/pdf");
+    expect(response.setHeader).toHaveBeenCalledWith(
+      "Content-Disposition",
+      'inline; filename="preview.pdf"',
+    );
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(response.send).toHaveBeenCalledWith(pdfBuffer);
+    fetchMock.mockRestore();
+  });
+
+  it("returns Excel bytes for browser-side workbook previews", async () => {
+    Object.assign(cloudinaryEnv, {
+      CLOUDINARY_CLOUD_NAME: "test-cloud",
+      CLOUDINARY_API_KEY: "test-key",
+      CLOUDINARY_API_SECRET: "test-secret",
+    });
+    const workbookBuffer = Buffer.from([1, 2, 3]);
+    vi.mocked(getMessageById).mockResolvedValue({
+      conversationId: "conversation-1",
+      content: JSON.stringify({
+        attachments: [
+          {
+            assetId: "asset-xlsx",
+            fileName: "report.xlsx",
+            mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          },
+        ],
+      }),
+    } as never);
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(workbookBuffer),
+    );
+    const response = createResponse();
+
+    await previewMessageAttachmentHandler(
+      createRequest({
+        params: {
+          messageId: "123e4567-e89b-42d3-a456-426614174000",
+          attachmentIndex: "0",
+        },
+        auth: { userId: "user-1" },
+      }),
+      response,
+    );
+
+    expect(convertDocumentToPdf).not.toHaveBeenCalled();
+    expect(response.type).toHaveBeenCalledWith(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(response.send).toHaveBeenCalledWith(workbookBuffer);
+    fetchMock.mockRestore();
+  });
+
+  it("returns DOCX bytes for browser-side page rendering", async () => {
+    Object.assign(cloudinaryEnv, {
+      CLOUDINARY_CLOUD_NAME: "test-cloud",
+      CLOUDINARY_API_KEY: "test-key",
+      CLOUDINARY_API_SECRET: "test-secret",
+    });
+    const docxBuffer = Buffer.from([1, 2, 3]);
+    vi.mocked(getMessageById).mockResolvedValue({
+      conversationId: "conversation-1",
+      content: JSON.stringify({
+        attachments: [
+          {
+            assetId: "asset-docx",
+            fileName: "report.docx",
+            mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          },
+        ],
+      }),
+    } as never);
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(docxBuffer),
+    );
+    const response = createResponse();
+
+    await previewMessageAttachmentHandler(
+      createRequest({
+        params: {
+          messageId: "123e4567-e89b-42d3-a456-426614174000",
+          attachmentIndex: "0",
+        },
+        auth: { userId: "user-1" },
+      }),
+      response,
+    );
+
+    expect(convertDocumentToPdf).not.toHaveBeenCalled();
+    expect(response.type).toHaveBeenCalledWith(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    );
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(response.send).toHaveBeenCalledWith(docxBuffer);
+    fetchMock.mockRestore();
+  });
+
   it("encodes and validates pagination cursors", () => {
     const message = {
       id: "123e4567-e89b-42d3-a456-426614174000",

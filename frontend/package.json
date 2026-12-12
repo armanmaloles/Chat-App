@@ -15,8 +15,11 @@
   },
   "dependencies": {
     "@clerk/clerk-react": "^5.61.8",
+    "@e965/xlsx": "^0.20.3",
     "@hookform/resolvers": "^7.0.9",
     "axios": "^1.18.1",
+    "docx-preview": "^0.4.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-hook-form": "^7.92.0",

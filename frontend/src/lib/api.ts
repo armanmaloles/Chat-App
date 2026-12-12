@@ -181,3 +181,29 @@ export const deleteMessage = async (messageId: string, token?: string | null) =>
   apiClient.delete(`/messages/${messageId}`, {
     headers: getAuthHeaders(token),
   });
+
+export const downloadMessageAttachment = async (
+  messageId: string,
+  attachmentIndex: number,
+  token?: string | null,
+) =>
+  apiClient.get(
+    `/messages/${messageId}/attachments/${attachmentIndex}/download`,
+    {
+      headers: getAuthHeaders(token),
+      responseType: "blob",
+    },
+  );
+
+export const previewMessageAttachment = async (
+  messageId: string,
+  attachmentIndex: number,
+  token?: string | null,
+) =>
+  apiClient.get(
+    `/messages/${messageId}/attachments/${attachmentIndex}/preview`,
+    {
+      headers: getAuthHeaders(token),
+      responseType: "blob",
+    },
+  );
