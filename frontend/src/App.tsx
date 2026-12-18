@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { lazy, Suspense } from "react";
 import ServerConnectionError from "./components/ServerConnectionError";
 import { useServerConnection } from "./context/useServerConnection";
@@ -10,8 +10,10 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 
 function App() {
   const { isServerReachable, checkConnection } = useServerConnection();
+  const { pathname } = useLocation();
+  const isLandingPage = pathname === "/";
 
-  if (isServerReachable === null) {
+  if (!isLandingPage && isServerReachable === null) {
     return (
       <div className="app-loading">
         <div className="app-loading__spinner"></div>
@@ -20,7 +22,7 @@ function App() {
     );
   }
 
-  if (!isServerReachable) {
+  if (!isLandingPage && !isServerReachable) {
     return <ServerConnectionError onRetry={checkConnection} />;
   }
 
